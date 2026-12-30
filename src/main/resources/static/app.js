@@ -3,38 +3,45 @@ import { connect, send, seat } from './net.js';
 import { Pad, drawing } from './pad.js';
 
 const GAMES = {
-  guess: { name: 'Zgadnij, czym jestem', min: 2, t: '#fff', desc: 'Jedna osoba opowiada, reszta pisze odpowiedzi' },
-  impostor: { name: 'Impostor', min: 3, t: '#fff', desc: 'Ktoś ma inne hasło. Kto?' },
-  author: { name: 'Kto to napisał?', min: 3, t: '#1b1712', desc: 'Anonimowe odpowiedzi, zgadujecie autorów' },
-  draw: { name: 'Kalambury rysunkowe', min: 2, t: '#fff', desc: 'Jedna osoba rysuje, reszta pisze, co to jest' },
-  scale: { name: 'Mniej więcej', min: 2, t: '#fff', desc: 'Większe czy mniejsze? Ustawcie obiekty w rzędzie' },
-  bomb: { name: 'Tykająca bomba', min: 2, t: '#fff', desc: 'Powiedz coś z kategorii i oddaj bombę, zanim wybuchnie' },
-  five: { name: '5 sekund', min: 3, t: '#1b1712', desc: 'Trzy rzeczy z kategorii, zanim minie czas' },
+  guess: { name: 'Zgadnij, czym jestem', min: 2, desc: 'Jedna osoba opowiada, reszta pisze odpowiedzi' },
+  impostor: { name: 'Impostor', min: 3, desc: 'Ktoś ma inne hasło. Kto?' },
+  author: { name: 'Kto to napisał?', min: 3, desc: 'Anonimowe odpowiedzi, zgadujecie autorów' },
+  draw: { name: 'Kalambury rysunkowe', min: 2, desc: 'Jedna osoba rysuje, reszta pisze, co to jest' },
+  scale: { name: 'Mniej więcej', min: 2, desc: 'Większe czy mniejsze? Ustawcie obiekty w rzędzie' },
+  bomb: { name: 'Tykająca bomba', min: 2, desc: 'Powiedz coś z kategorii i oddaj bombę, zanim wybuchnie' },
+  five: { name: '5 sekund', min: 3, desc: 'Trzy rzeczy z kategorii, zanim minie czas' },
 };
 
 // --- ikony ---
 function Bomb({ cls = '' }) {
-  return html`<svg class=${cls} viewBox="0 0 52 52" aria-hidden="true"><path d="M33 15c2-7 8-8 11-4" fill="none" stroke="#c9a26b" stroke-width="3" stroke-linecap="round"/><path d="m45 3 1.5 4.500L51 6l-2.5 4 3 3.5-4.5-.5L45 17l-1.5-4-4.5.5 3-3.500L39 6l4.5 1.500z" fill="#ffcb2e"/><path d="m27 12 9 6-3 5-9-6z" fill="#8d8478"/><circle cx="22" cy="32" r="18" fill="#4a423a"/><path d="M11 29a12 12 0 0 1 8-9" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></svg>`;
+  return html`<svg class=${cls} viewBox="0 0 52 52" aria-hidden="true"><path d="M33 15c2-7 8-8 11-4" fill="none" stroke="#c9a26b" stroke-width="3" stroke-linecap="round"/><path d="m45 3 1.5 4.500L51 6l-2.5 4 3 3.5-4.5-.5L45 17l-1.5-4-4.5.5 3-3.500L39 6l4.5 1.500z" fill="#ffcb2e"/><path d="m27 12 9 6-3 5-9-6z" fill="#8d8478"/><circle cx="22" cy="32" r="17" fill="#2b2b36" stroke="#8f8d9c" stroke-width="2"/><path d="M11 29a12 12 0 0 1 8-9" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></svg>`;
 }
+// Ikony biorą kolor swojej gry z currentColor.
 const icon = {
-  guess: html`<svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" fill="#ffcb2e"/><path d="M17 20a9 9 0 1 1 13 8c-3 1.6-4 3-4 6" fill="none" stroke="#1b1712" stroke-width="6" stroke-linecap="round"/><circle cx="26" cy="42" r="3.6" fill="#1b1712"/></svg>`,
-  impostor: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M2 15c9 2 16 2 24-1 8 3 15 3 24 1 0 15-5 25-14 25-5 0-7-5-10-5s-5 5-10 5C7 40 2 30 2 15z" fill="#1b1712"/><path d="M9 23c5-2 9-1 12 3-4 3-9 3-12-3zM43 23c-5-2-9-1-12 3 4 3 9 3 12-3z" fill="#fff"/></svg>`,
-  author: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M4 48l4-14L36 6l10 10-28 28z" fill="#1b1712"/><path d="M36 6l4-4 10 10-4 4z" fill="#d22b22"/><path d="M4 48l2-7 5 5z" fill="#fff"/></svg>`,
-  draw: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M4 6h44v32H4z" fill="#fff"/><path d="M10 30c5-16 10-16 12-6s7 6 9-3 6-8 10-6" fill="none" stroke="#d22b22" stroke-width="5" stroke-linecap="round"/><path d="M14 38h6l-4 12h-6zM32 38h6l4 12h-6z" fill="#ffcb2e"/></svg>`,
-  scale: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M3 38h10v11H3zM21 25h10v24H21zM39 4h10v45H39z" fill="#ffcb2e"/></svg>`,
+  guess: html`<svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" fill="currentColor"/><path d="M17 20a9 9 0 1 1 13 8c-3 1.6-4 3-4 6" fill="none" stroke="#0b0b0f" stroke-width="6" stroke-linecap="round"/><circle cx="26" cy="42" r="3.6" fill="#0b0b0f"/></svg>`,
+  impostor: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M2 15c9 2 16 2 24-1 8 3 15 3 24 1 0 15-5 25-14 25-5 0-7-5-10-5s-5 5-10 5C7 40 2 30 2 15z" fill="currentColor"/><path d="M9 23c5-2 9-1 12 3-4 3-9 3-12-3zM43 23c-5-2-9-1-12 3 4 3 9 3 12-3z" fill="#0b0b0f"/></svg>`,
+  author: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M4 48l4-14L36 6l10 10-28 28z" fill="currentColor"/><path d="M36 6l4-4 10 10-4 4z" fill="#fff"/><path d="M4 48l2-7 5 5z" fill="#fff"/></svg>`,
+  draw: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M14 38h6l-4 12h-6zM32 38h6l4 12h-6z" fill="currentColor"/><path d="M4 6h44v32H4z" fill="#fff"/><path d="M10 30c5-16 10-16 12-6s7 6 9-3 6-8 10-6" fill="none" stroke="#6a2bc4" stroke-width="5" stroke-linecap="round"/></svg>`,
+  scale: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M3 38h10v11H3zM21 25h10v24H21zM39 4h10v45H39z" fill="currentColor"/></svg>`,
   bomb: html`<${Bomb}/>`,
-  five: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M21 1h10v7H21z" fill="#1b1712"/><circle cx="26" cy="29" r="22" fill="#1b1712"/><circle cx="26" cy="29" r="16" fill="#fff"/><path d="M26 29V13a16 16 0 0 1 14 24z" fill="#d22b22"/></svg>`,
+  five: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M21 1h10v7H21z" fill="currentColor"/><circle cx="26" cy="29" r="22" fill="currentColor"/><circle cx="26" cy="29" r="16" fill="#0b0b0f"/><path d="M26 29V13a16 16 0 0 1 14 24z" fill="#fff"/></svg>`,
 };
 
 function HomeArt() {
+  const colors = ['#fff', '#ff8fc0', '#5c95ff', '#ffcb2e', '#b184ff', '#1fd6c6', '#ff8f33'];
   const ball = [];
-  for (let r = 0; r < 7; r++) for (let c = 0; c < 9; c++)
-    ball.push(html`<rect x=${62 + c * 20} y=${52 + r * 20} width="17" height="17" fill=${['#fff', '#ffa3c4', '#d22b22', '#ff7f1f', '#2450e6'][(r * 3 + c * 7 + r * c) % 5]}/>`);
-  const rays = Array.from({ length: 12 }, (_, i) => html`<path d="M150 121 L138 -90 L162 -90z" fill="#ffe27a" transform=${`rotate(${i * 30 + 15} 150 121)`}/>`);
-  return html`<svg class="home-art" viewBox="0 0 300 210" aria-hidden="true">
-    ${rays}<path d="M147 0h6v40h-6z" fill="#1b1712"/>
-    <circle cx="150" cy="121" r="78" fill="#1b1712"/><clipPath id="b"><circle cx="150" cy="121" r="72"/></clipPath><g clip-path="url(#b)">${ball}</g>
-    <path d="M136 36h28v14h-28z" fill="#1b1712"/></svg>`;
+  // Kafelki zwężają się ku krawędziom, jak na kuli.
+  for (let r = 0; r < 9; r++) for (let c = 0; c < 10; c++) {
+    const y = 121 - 74 * Math.cos(Math.PI * r / 9), y2 = 121 - 74 * Math.cos(Math.PI * (r + 1) / 9);
+    const x = 150 - 74 * Math.cos(Math.PI * c / 10), x2 = 150 - 74 * Math.cos(Math.PI * (c + 1) / 10);
+    ball.push(html`<rect x=${x} y=${y} width=${Math.max(1, x2 - x - 2)} height=${Math.max(1, y2 - y - 2)} fill=${colors[(r * 3 + c * 5 + r * c) % 7]} style=${`animation-delay:-${(r * 7 + c * 11) % 32 / 10}s`}/>`);
+  }
+  const rays = Array.from({ length: 10 }, (_, i) => html`<path d="M150 121 L134 -110 L166 -110z" fill=${colors[1 + i % 6]} opacity=".17" transform=${`rotate(${i * 36 + 18} 150 121)`}/>`);
+  return html`<svg class="home-art" viewBox="0 0 300 210" overflow="visible" aria-hidden="true">
+    ${rays}<path d="M148 -40h4v90h-4z" fill="#6d6b7a"/>
+    <circle cx="150" cy="121" r="77" fill="#17171f"/><clipPath id="b"><circle cx="150" cy="121" r="74"/></clipPath><g clip-path="url(#b)">${ball}</g>
+    <radialGradient id="shade" cx=".35" cy=".3" r=".75"><stop offset=".35" stop-color="#07070a" stop-opacity="0"/><stop offset="1" stop-color="#07070a" stop-opacity=".8"/></radialGradient><circle cx="150" cy="121" r="77" fill="url(#shade)"/>
+    <path d="M138 36h24v12h-24z" fill="#8f8d9c"/></svg>`;
 }
 
 // --- drobne części ---
@@ -82,7 +89,7 @@ function Home({ online, error }) {
     send(joining ? { t: 'join', code, name } : { t: 'create', name });
   };
   const ready = online && name.trim() && (!joining || code.length === 4);
-  return html`<main>
+  return html`<main class="home">
     <${HomeArt}/>
     <div class="center"><h1>Domówka</h1><p>Siedem gier na imprezę. Każdy gra na swoim telefonie.</p></div>
     <form class="stack" onSubmit=${go}>
@@ -131,7 +138,7 @@ function Lobby({ s, act, host }) {
     <section class="stack"><h3>W pokoju: ${n}</h3>
       <ul class="people">${s.players.map(p => html`<li key=${p.id} class=${p.online ? '' : 'off'}>${p.name}${p.id === s.host ? ' (prowadzi)' : ''}</li>`)}</ul></section>
     ${host ? html`<section class="stack"><h2>W co gramy?</h2>
-      <div class="games">${Object.entries(GAMES).map(([id, g]) => html`<button key=${id} disabled=${n < g.min} style=${`--c:var(--${id});--t:${g.t}`} onClick=${() => act('start', { game: id })}>
+      <div class="games">${Object.entries(GAMES).map(([id, g]) => html`<button key=${id} disabled=${n < g.min} style=${`--c:var(--${id})`} onClick=${() => act('start', { game: id })}>
         ${icon[id]}<span>${g.name}<small>${n < g.min ? `Potrzeba ${g.min} osób` : g.desc}</small></span></button>`)}</div></section>
       <section class="card stack"><h3>Ustawienia</h3>
         ${s.aiEnabled ? html`<${Theme} s=${s} act=${act}/>` : html`<p><b>AI jest wyłączone.</b> Hasła i pytania będą z krótkiej listy zapasowej. Żeby je włączyć, wpisz darmowy klucz w pliku ai.properties i uruchom serwer ponownie.</p>`}
@@ -424,7 +431,7 @@ function App() {
   const game = s?.game;
   useEffect(() => {
     document.body.dataset.game = game || '';
-    document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--bg').trim();
+    document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--black').trim();
     scrollTo(0, 0);
   }, [game, s?.g?.phase]);
   const myTurn = s?.g && (s.g.teller === s.me || s.g.active === s.me || s.g.drawer === s.me || s.g.phase === 'ready' && s.g.holder === s.me);
