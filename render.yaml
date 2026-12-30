@@ -1,0 +1,12 @@
+# Darmowy hosting na Render.com. Opis krok po kroku w README.
+services:
+  - type: web
+    name: domowka
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: AI_KEY
+        sync: false # Render zapyta o klucz przy zakładaniu

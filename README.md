@@ -1,0 +1,45 @@
+# Domówka
+
+Gry imprezowe na telefony: pokoje z kodem i QR, wspólna punktacja, cztery gry. Hasła i pytania wymyśla w trakcie gry model AI.
+
+## Uruchomienie na imprezę
+
+1. Potrzebna jest Java 17 lub nowsza (`java -version`).
+2. Wejdź na https://console.groq.com/keys, załóż darmowe konto i utwórz klucz.
+3. Skopiuj `ai.properties.przyklad` jako `ai.properties` i wklej klucz w miejsce `TU_WKLEJ_KLUCZ`. Nikomu nie wysyłaj tego pliku.
+4. Uruchom `start.bat` (Windows) albo `./start.sh` (Mac, Linux). Jeśli zapora zapyta o zgodę, zezwól na dostęp w sieciach prywatnych.
+5. Otwórz http://localhost:8080 i załóż pokój. Goście, w tej samej sieci Wi-Fi, skanują kod QR z ekranu.
+
+Chcesz prowadzić z telefonu? Wejdź na nim pod adres, który program wypisał po starcie, i tam załóż pokój. Komputer musi tylko być włączony i nie zasypiać.
+
+Telefony nie mogą się połączyć? Najczęściej winna jest zapora, sieć Wi-Fi dla gości (izoluje urządzenia) albo VPN na komputerze. Gdy QR pokazuje zły adres, ustaw właściwy: `PUBLIC_URL=http://192.168.1.10:8080`.
+
+## W internecie, bez domowego Wi-Fi (Render.com, za darmo)
+
+1. Załóż konto na https://render.com przez GitHuba (karta nie jest potrzebna).
+2. Otwórz https://render.com/deploy?repo=https://github.com/BSzostak/TogetherWePlayGameService i zaloguj się.
+3. W polu `AI_KEY` wklej klucz Groq (sam klucz wpisuj tylko tam, nigdy do repozytorium) i zatwierdź. Po zbudowaniu dostaniesz adres `https://….onrender.com`.
+
+Darmowy serwer zasypia po 15 minutach bez ruchu, a pokoje i punkty wtedy znikają. Budzi się przy wejściu na stronę, co trwa minutę lub dłużej. W czasie imprezy wystarczy, że jeden ekran ma otwartą grę i nie wygasa (np. laptop). Render może też czasem sam zrestartować darmowy serwer. Każda zmiana wypchnięta na `main` uruchamia program od nowa, więc nie rób tego w trakcie gry.
+
+## Zasady
+
+- **Zgadnij, czym jestem** (od 2 osób): jedna osoba opowiada o haśle, reszta wysyła odpowiedzi, które widzi tylko ona. Przyznaje punkt i kolej przechodzi dalej.
+- **Impostor** (od 3): jedna osoba ma inne hasło. Głosowanie co rundę, aż do złapania. Punkt za trafny głos w ostatniej rundzie, a impostor dostaje punkt za każdą przetrwaną. Następnego impostora losujemy, częściej spośród osób, które były nim najrzadziej. Jawna kolejka by go zdradzała.
+- **Kto to napisał?** (od 3): wszyscy anonimowo odpowiadają na pytanie, potem zgadują autora każdej odpowiedzi. Punkt za trafienie, 2 punkty dla autora, którego nikt nie odgadł.
+- **5 sekund** (od 3): jedna osoba czyta kategorię i włącza czas, druga wymienia 3 rzeczy, reszta głosuje. Remis zalicza.
+
+## AI
+
+Program prosi o 20 kart naraz i dorabia kolejne w tle. Gdy model nie odpowiada albo skończy się limit, przez minutę używa listy zapasowej (`src/main/resources/zapas`) i próbuje ponownie. Każdy dostawca z API zgodnym z OpenAI zadziała, przykłady dla Mistrala i lokalnej Ollamy są w `ai.properties.przyklad`.
+
+## Dla programisty
+
+Java 17, Spring Boot, WebSocket. Stan jest w pamięci, restart kasuje pokoje. Frontend to Preact bez kroku budowania.
+
+    mvn package                      # testy i target/domowka.jar
+    java -jar target/domowka.jar
+
+- `Room`: gracze i ustawienia, `RoomSocketHandler`: połączenia, `game/*`: zasady gier, `ai/*`: generowanie kart.
+- Nowa gra: klasa dziedzicząca po `Game`, wpis w `GameKind`, plik w `zapas/` i widok w `static/app.js`.
+- Inny hosting: `Dockerfile`, zmienne `AI_KEY` i `PORT`. Musi działać dokładnie jedna instancja.

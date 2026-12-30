@@ -1,0 +1,327 @@
+import { html, render, useState, useEffect, useRef } from './vendor/preact-htm.js';
+import { connect, send, seat } from './net.js';
+
+const GAMES = {
+  guess: { name: 'Zgadnij, czym jestem', min: 2, t: '#fff', desc: 'Jedna osoba opowiada, reszta pisze odpowiedzi' },
+  impostor: { name: 'Impostor', min: 3, t: '#fff', desc: 'Ktoś ma inne hasło. Kto?' },
+  author: { name: 'Kto to napisał?', min: 3, t: '#1b1712', desc: 'Anonimowe odpowiedzi, zgadujecie autorów' },
+  five: { name: '5 sekund', min: 3, t: '#1b1712', desc: 'Trzy rzeczy z kategorii, zanim minie czas' },
+};
+
+// --- ikony ---
+const icon = {
+  guess: html`<svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" fill="#ffcb2e"/><path d="M17 20a9 9 0 1 1 13 8c-3 1.6-4 3-4 6" fill="none" stroke="#1b1712" stroke-width="6" stroke-linecap="round"/><circle cx="26" cy="42" r="3.6" fill="#1b1712"/></svg>`,
+  impostor: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M2 15c9 2 16 2 24-1 8 3 15 3 24 1 0 15-5 25-14 25-5 0-7-5-10-5s-5 5-10 5C7 40 2 30 2 15z" fill="#1b1712"/><path d="M9 23c5-2 9-1 12 3-4 3-9 3-12-3zM43 23c-5-2-9-1-12 3 4 3 9 3 12-3z" fill="#fff"/></svg>`,
+  author: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M4 48l4-14L36 6l10 10-28 28z" fill="#1b1712"/><path d="M36 6l4-4 10 10-4 4z" fill="#d22b22"/><path d="M4 48l2-7 5 5z" fill="#fff"/></svg>`,
+  five: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M21 1h10v7H21z" fill="#1b1712"/><circle cx="26" cy="29" r="22" fill="#1b1712"/><circle cx="26" cy="29" r="16" fill="#fff"/><path d="M26 29V13a16 16 0 0 1 14 24z" fill="#d22b22"/></svg>`,
+};
+
+function HomeArt() {
+  const ball = [];
+  for (let r = 0; r < 7; r++) for (let c = 0; c < 9; c++)
+    ball.push(html`<rect x=${62 + c * 20} y=${52 + r * 20} width="17" height="17" fill=${['#fff', '#ffa3c4', '#d22b22', '#ff7f1f', '#2450e6'][(r * 3 + c * 7 + r * c) % 5]}/>`);
+  const rays = Array.from({ length: 12 }, (_, i) => html`<path d="M150 121 L138 -90 L162 -90z" fill="#ffe27a" transform=${`rotate(${i * 30 + 15} 150 121)`}/>`);
+  return html`<svg class="home-art" viewBox="0 0 300 210" aria-hidden="true">
+    ${rays}<path d="M147 0h6v40h-6z" fill="#1b1712"/>
+    <circle cx="150" cy="121" r="78" fill="#1b1712"/><clipPath id="b"><circle cx="150" cy="121" r="72"/></clipPath><g clip-path="url(#b)">${ball}</g>
+    <path d="M136 36h28v14h-28z" fill="#1b1712"/></svg>`;
+}
+
+// --- drobne części ---
+const buzz = p => { try { navigator.vibrate?.(p); } catch { /* brak wibracji */ } };
+let audio;
+addEventListener('pointerdown', () => { try { audio ??= new AudioContext(); audio.resume(); } catch { /* bez dźwięku */ } });
+function beep(freq, ms) {
+  if (!audio || audio.state !== 'running') return;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.frequency.value = freq; o.type = 'square'; g.gain.value = .08;
+  o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + ms / 1000);
+}
+
+const Waiting = ({ children }) => html`<div class="waiting" role="status"><div class="dots"><i/><i/><i/></div><p>${children}</p></div>`;
+
+/** Pole z przyciskiem; onSend zwraca false, gdy nie udało się wysłać (tekst wtedy zostaje). */
+function SendBox({ id, label, button, max, onSend, big, initial = '' }) {
+  const [text, setText] = useState(initial);
+  const submit = e => { e.preventDefault(); const t = text.trim(); if (t && onSend(t) !== false && !big) setText(''); };
+  const props = { id, value: text, maxlength: max, autocomplete: 'off', onInput: e => setText(e.target.value) };
+  return html`<form class="stack" onSubmit=${submit}>
+    <label for=${id}>${label}${big ? html`<textarea ...${props}/>` : html`<input type="text" enterkeyhint="send" ...${props}/>`}</label>
+    <button class="main" disabled=${!text.trim()}>${button}</button></form>`;
+}
+
+function Confirm({ children, question, onYes, cls = '' }) {
+  const [ask, setAsk] = useState(false);
+  useEffect(() => { if (!ask) return; const t = setTimeout(() => setAsk(false), 4000); return () => clearTimeout(t); }, [ask]);
+  return html`<button class=${cls} onClick=${() => { if (ask) { setAsk(false); onYes(); } else setAsk(true); }}>${ask ? question : children}</button>`;
+}
+
+// --- start ---
+function Home({ online, error }) {
+  const fromLink = (new URLSearchParams(location.search).get('pokoj') || '').toUpperCase().slice(0, 4);
+  const [name, setName] = useState(() => { try { return localStorage.getItem('domowka-imie') || ''; } catch { return ''; } });
+  const [code, setCode] = useState(fromLink);
+  const [joining, setJoining] = useState(!!fromLink);
+  const go = e => {
+    e.preventDefault();
+    try { localStorage.setItem('domowka-imie', name.trim()); } catch { /* tryb prywatny */ }
+    send(joining ? { t: 'join', code, name } : { t: 'create', name });
+  };
+  const ready = online && name.trim() && (!joining || code.length === 4);
+  return html`<main>
+    <${HomeArt}/>
+    <div class="center"><h1>Domówka</h1><p>Cztery gry na imprezę. Każdy gra na swoim telefonie.</p></div>
+    <form class="stack" onSubmit=${go}>
+      <label for="name">Twoje imię<input type="text" id="name" maxlength="16" autocomplete="given-name" value=${name} onInput=${e => setName(e.target.value)}/></label>
+      ${joining && html`<label for="code">Kod pokoju<input type="text" id="code" class="code-input" maxlength="4" autocomplete="off" autocapitalize="characters" value=${code}
+        onInput=${e => setCode(e.target.value = e.target.value.toUpperCase().replace(/[^A-Z]/g, ''))}/></label>`}
+      ${error && html`<p role="alert" class="banner"><b>${error}</b></p>`}
+      <button class="main" disabled=${!ready}>${joining ? 'Dołącz do pokoju' : 'Załóż pokój'}</button>
+      <button type="button" class="link" onClick=${() => setJoining(!joining)}>${joining ? 'Załóż własny pokój' : 'Mam kod, chcę dołączyć'}</button>
+    </form></main>`;
+}
+
+// --- poczekalnia ---
+let info;
+function useJoinUrl(code) {
+  const [i, set] = useState(info);
+  useEffect(() => { if (!info) fetch('api/info').then(r => r.json()).then(x => set(info = x)).catch(() => {}); }, []);
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const base = i?.publicUrl || (local ? i?.lanUrl : location.origin);
+  return base ? `${base}/?pokoj=${code}` : null;
+}
+
+function Ticket({ code }) {
+  const url = useJoinUrl(code);
+  return html`<section class="card stack">
+    <div class="ticket"><div><p>Kod pokoju</p><div class="code">${code}</div></div>
+      ${url && html`<img alt="Kod QR do pokoju" src=${'api/qr?d=' + encodeURIComponent(url)}/>`}</div>
+    ${url && html`<p class="small">Zeskanujcie kod aparatem albo wejdźcie na <span class="url">${url.replace(/^https?:\/\//, '').replace(/\/\?.*/, '')}</span></p>`}</section>`;
+}
+
+function Theme({ s, act }) {
+  const [text, setText] = useState(s.theme);
+  const saved = text.trim() === s.theme;
+  return html`<form class="stack" onSubmit=${e => { e.preventDefault(); act('options', { theme: text }); setText(text.trim()); }}>
+    <label for="theme">Temat haseł (nieobowiązkowo)
+      <input type="text" id="theme" maxlength="200" autocomplete="off" placeholder="np. sylwester, lata 90., góry" value=${text} onInput=${e => setText(e.target.value)}/></label>
+    <p class="small">Model AI nawiąże do tematu. Tekst trafia do dostawcy modelu, więc bez prywatnych szczegółów.</p>
+    ${!saved && html`<button>Zapisz temat</button>`}</form>`;
+}
+
+function Lobby({ s, act, host }) {
+  const n = s.players.length;
+  return html`
+    <${Ticket} code=${s.code}/>
+    <section class="stack"><h3>W pokoju: ${n}</h3>
+      <ul class="people">${s.players.map(p => html`<li key=${p.id} class=${p.online ? '' : 'off'}>${p.name}${p.id === s.host ? ' (prowadzi)' : ''}</li>`)}</ul></section>
+    ${host ? html`<section class="stack"><h2>W co gramy?</h2>
+      <div class="games">${Object.entries(GAMES).map(([id, g]) => html`<button key=${id} disabled=${n < g.min} style=${`--c:var(--${id});--t:${g.t}`} onClick=${() => act('start', { game: id })}>
+        ${icon[id]}<span>${g.name}<small>${n < g.min ? `Potrzeba ${g.min} osób` : g.desc}</small></span></button>`)}</div></section>
+      <section class="card stack"><h3>Ustawienia</h3>
+        ${s.aiEnabled ? html`<${Theme} s=${s} act=${act}/>` : html`<p><b>AI jest wyłączone.</b> Hasła i pytania będą z krótkiej listy zapasowej. Żeby je włączyć, wpisz darmowy klucz w pliku ai.properties i uruchom serwer ponownie.</p>`}
+        <label class="check" for="knows"><input type="checkbox" id="knows" checked=${s.impostorKnows} onChange=${e => act('options', { impostorKnows: e.target.checked })}/>Impostor wie, że nim jest</label></section>`
+      : html`<section class="card waiting"><h2>Zaraz zaczynamy</h2><p>${s.players.find(p => p.id === s.host)?.name} wybiera grę.</p></section>`}`;
+}
+
+// --- Zgadnij, czym jestem ---
+function Guess({ s, g, act, who }) {
+  const tells = g.teller === s.me;
+  const last = g.last && html`<p class="banner">${g.last.winner ? html`<b>${g.last.winner}</b> zdobywa punkt. ` : 'Nikt nie zgadł. '}Hasło: <b>${g.last.word}</b> (opowiada ${g.last.teller})</p>`;
+  if (!tells) return html`${last}
+    <h1>Czym jest ${who(g.teller)}?</h1>
+    ${g.loading ? html`<${Waiting}>AI wymyśla hasło…<//>` : html`<p>Słuchaj i wysyłaj odpowiedzi, kiedy chcesz i ile chcesz. Widzi je tylko ${who(g.teller)}.</p>
+      <${SendBox} key=${g.turn} id="answer" label="Twoja odpowiedź" button="Wyślij" max="80" onSend=${text => act('answer', { text })}/>
+      ${g.answers.length > 0 && html`<ul class="sent" aria-label="Wysłane odpowiedzi">${g.answers.slice().reverse().map(a => html`<li key=${a.id}>${a.text}</li>`)}</ul>`}`}`;
+  return html`${last}
+    <h2>Opowiadasz Ty</h2>
+    ${g.loading ? html`<div class="card"><${Waiting}>AI wymyśla hasło…<//></div>` : html`
+      <div class="word"><span>${g.category}</span><strong>${g.word}</strong></div>
+      <p>Opowiadaj tak, żeby zgadli, ale nie mów hasła. Przyznaj punkt odpowiedzi, która jest wystarczająco blisko.</p>
+      <div class="row"><button disabled=${g.answers.length > 0} onClick=${() => act('swap')}>Inne hasło</button><${Confirm} key=${g.turn} question="Na pewno?" onYes=${() => act('skip')}>Nikt nie zgadł<//></div>
+      <section aria-live="polite"><h3 style="margin-bottom:10px">Odpowiedzi</h3>
+      ${g.answers.length ? html`<ul class="answers">${g.answers.slice().reverse().map(a => html`<li key=${a.id} class=${a.close ? 'close' : ''}><div><b>${a.text}</b>${a.name}</div><button onClick=${() => act('award', { id: a.id })}>Punkt</button></li>`)}</ul>` : html`<p>Jeszcze nic nie przyszło.</p>`}</section>`}`;
+}
+
+// --- Impostor ---
+function SecretWord({ word, note }) {
+  const [show, setShow] = useState(false);
+  return html`<button class="word" aria-pressed=${show} onClick=${() => setShow(!show)}>
+    ${show ? html`<span>Twoje hasło</span><strong>${word}</strong><span>${note}</span><span class="small">Dotknij, żeby ukryć</span>` : html`<strong>Twoje hasło</strong><span>Dotknij, żeby zobaczyć. Zasłoń ekran.</span>`}</button>`;
+}
+
+function Impostor({ s, g, act, host, who }) {
+  if (g.revealed) return html`
+    <h1>${g.caught ? 'Impostor złapany!' : 'Impostor uciekł!'}</h1>
+    <div class="word"><span>Impostor to</span><strong>${g.impostorName}</strong></div>
+    <section class="card stack"><p>Hasło impostora: <b>${g.odd}</b></p><p>Hasło reszty: <b>${g.common}</b></p>
+      <p>${g.caught ? 'Punkt dla każdego, kto dobrze wskazał.' : ''} ${g.survived > 0 ? `Punkty impostora za przetrwane rundy: ${g.survived}.` : ''}</p></section>
+    ${g.lastVote && html`<${Votes} v=${g.lastVote}/>`}
+    ${host ? html`<button class="main" onClick=${() => act('next')}>Następny impostor</button>` : html`<p class="center">${who(s.host)} zaczyna następne rozdanie.</p>`}`;
+  if (g.loading) return html`<h1>Runda 1</h1><${Waiting}>AI wymyśla parę podobnych haseł…<//>`;
+  const missing = g.dealt.filter(id => !g.voted.includes(id));
+  return html`
+    ${g.lastVote && html`<div class="banner stack"><p><b>${g.lastVote.accused ? `${g.lastVote.accused} to nie impostor.` : 'Remis, nikt nie został wskazany.'}</b> Gracie dalej z tymi samymi hasłami.</p><${Votes} v=${g.lastVote}/></div>`}
+    <h1>Runda ${g.round}</h1>
+    ${g.plays ? html`<${SecretWord} key=${g.word} word=${g.word} note=${g.impostor === true ? 'Jesteś impostorem! Reszta ma inne hasło.' : g.impostor === false ? 'Nie jesteś impostorem.' : 'Czy inni mają to samo?'}/>`
+      : html`<p class="banner">To rozdanie już trwa. Dostaniesz hasło w następnym.</p>`}
+    <p>Zaczyna <b>${who(g.starter)}</b>. Każdy po kolei mówi jedno zdanie o swoim haśle. Potem głosujcie.</p>
+    ${g.plays && html`<section class="stack"><h3>Kto jest impostorem?</h3>
+      <div class="picks">${g.dealt.filter(id => id !== s.me).map(id => html`<button key=${id} aria-pressed=${g.myVote === id} onClick=${() => act('vote', { id })}>${who(id)}${g.voted.includes(id) && html`<i>ma głos</i>`}</button>`)}</div></section>`}
+    <p>${g.voted.length === 0 ? 'Nikt jeszcze nie zagłosował.' : `Oddane głosy: ${g.voted.length} z ${g.dealt.length}. Czekamy na: ${missing.map(who).join(', ')}.`}</p>
+    ${host && html`<div class="row"><${Confirm} key=${'c' + g.turn} question="Policzyć teraz?" onYes=${() => act('closeVote')}>Policz głosy<//><${Confirm} key=${'g' + g.turn} question="Na pewno?" onYes=${() => act('giveUp')}>Ujawnij impostora<//></div>`}`;
+}
+const Votes = ({ v }) => html`<ul class="sent small">${v.votes.map(x => html`<li>${x.from} na ${x.to}</li>`)}</ul>`;
+
+// --- Kto to napisał? ---
+function Author({ s, g, act, host, who }) {
+  const [edit, setEdit] = useState(false);
+  const [own, setOwn] = useState(false);
+  useEffect(() => { setEdit(false); setOwn(false); }, [g.turn]);
+  if (g.phase === 'write') {
+    if (g.loading) return html`<h1>Kto to napisał?</h1><${Waiting}>AI wymyśla pytanie…<//>`;
+    const missing = s.players.filter(p => !g.done.includes(p.id));
+    return html`<div class="quote">${g.question}</div>
+      ${g.mine && !edit ? html`<section class="card stack"><p>Twoja odpowiedź:</p><h3>${g.mine}</h3><button onClick=${() => setEdit(true)}>Popraw</button></section>`
+        : html`<${SendBox} key=${g.turn} id="write" big initial=${g.mine || ''} label="Twoja odpowiedź (anonimowa)" button="Gotowe" max="200" onSend=${text => { if (act('write', { text })) setEdit(false); }}/>`}
+      <p>Odpowiedzi: ${g.done.length} z ${s.players.length}. Czekamy na: ${missing.map(p => p.name).join(', ')}.</p>
+      ${host && html`<div class="row wrap"><button disabled=${g.done.length < 3} onClick=${() => act('close')}>Zgadujmy już</button><button onClick=${() => act('newQuestion')}>Inne pytanie</button><button onClick=${() => setOwn(!own)}>Własne pytanie</button></div>
+        ${own && html`<${SendBox} id="own" label="Twoje pytanie" button="Zadaj to pytanie" max="160" onSend=${text => act('newQuestion', { text })}/>`}`}`;
+  }
+  const head = html`<p>${g.question}</p><div class="card stack"><p class="small">Odpowiedź ${g.number} z ${g.total}</p><div class="quote">${g.answer}</div></div>`;
+  if (g.phase === 'reveal') return html`${head}
+    <h1>To ${g.authorName}!</h1>
+    <ul class="people">${g.results.map(r => html`<li class=${r.ok ? 'ok' : ''}>${r.from}: ${r.to}${r.ok ? ' +1' : ''}</li>`)}</ul>
+    ${!g.results.some(r => r.ok) && html`<p class="banner"><b>Nikt nie zgadł. ${g.authorName} dostaje 2 punkty.</b></p>`}
+    ${host ? html`<button class="main" onClick=${() => act('next')}>${g.number < g.total ? 'Następna odpowiedź' : 'Nowe pytanie'}</button>` : html`<p class="center">${who(s.host)} przechodzi dalej.</p>`}`;
+  return html`${head}
+    <section class="stack"><h2>Kto to napisał?</h2>
+      ${g.own && html`<p class="banner">To Twoja odpowiedź. Kliknij kogoś dla niepoznaki, bez punktów.</p>`}
+      <div class="picks">${g.authors.map(id => html`<button key=${id} aria-pressed=${g.myGuess === id} onClick=${() => act('guess', { id })}>${who(id)}</button>`)}</div>
+      <p>Głosy: ${g.votes} z ${g.needed}</p>
+      ${host && html`<${Confirm} key=${g.turn} question="Pokazać autora?" onYes=${() => act('close')}>Nie czekaj na resztę<//>`}</section>`;
+}
+
+// --- 5 sekund ---
+function Clock({ ms }) {
+  const end = useRef(performance.now() + ms);
+  const [left, setLeft] = useState(ms);
+  useEffect(() => {
+    let raf, sec = Math.ceil(ms / 1000);
+    const tick = () => {
+      const l = Math.max(0, end.current - performance.now());
+      setLeft(l);
+      if (Math.ceil(l / 1000) < sec) { sec = Math.ceil(l / 1000); if (sec) beep(660, 80); else { beep(220, 600); buzz([200, 80, 200]); } }
+      if (l > 0) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return html`<div class="clock" role="timer">${Math.ceil(left / 1000)}</div><div class="bar"><i style=${`width:${left / 50}%`}/></div>`;
+}
+
+function Five({ s, g, act, host, who }) {
+  const mine = g.active === s.me, reads = g.reader === s.me;
+  if (g.phase === 'count') return html`<div class="quote center">Wymień 3 ${g.category}</div><${Clock} key=${g.turn} ms=${g.msLeft}/><h2 class="center">${mine ? 'Mów!' : `Odpowiada ${who(g.active)}`}</h2>`;
+  if (g.phase === 'judge') return html`<h1>Czas minął!</h1><div class="card"><p>Wymień 3</p><div class="quote">${g.category}</div></div>
+    ${mine ? html`<${Waiting}>Reszta ocenia Twoją odpowiedź: ${g.votes} z ${g.needed}<//>` : html`<h2>Czy ${who(g.active)} wymienia 3 rzeczy na czas?</h2>
+      <div class="picks"><button aria-pressed=${g.myVote === true} onClick=${() => act('judge', { ok: true })}>Tak, punkt</button><button aria-pressed=${g.myVote === false} onClick=${() => act('judge', { ok: false })}>Nie</button></div><p>Głosy: ${g.votes} z ${g.needed}</p>`}
+    ${host && html`<${Confirm} key=${g.turn} question="Policzyć teraz?" onYes=${() => act('closeVote')}>Nie czekaj na resztę<//>`}`;
+  return html`
+    ${g.last && html`<p class="banner"><b>${g.last.name}: ${g.last.ok ? 'zaliczone, +1' : 'bez punktu'}</b> (${g.last.yes} na tak, ${g.last.no} na nie)</p>`}
+    <h1>${mine ? 'Teraz Ty!' : `Teraz ${who(g.active)}`}</h1>
+    ${reads ? (g.loading ? html`<${Waiting}>AI wymyśla kategorię…<//>` : html`<p>Przeczytaj na głos i od razu włącz czas:</p>
+      <div class="card"><p>Wymień 3</p><div class="quote">${g.category}</div></div>
+      <button class="main" onClick=${() => act('go')}>Start, 5 sekund</button><button onClick=${() => act('swap')}>Inna kategoria</button>`)
+      : html`<div class="card waiting"><p>${mine ? html`<b>${who(g.reader)}</b> przeczyta Ci kategorię. Po starcie masz 5 sekund na 3 rzeczy.` : html`Kategorię czyta <b>${who(g.reader)}</b>.`}</p></div>`}
+    ${host && html`<${Confirm} key=${g.turn} question="Pominąć tę osobę?" onYes=${() => act('skip')}>Pomiń kolejkę<//>`}`;
+}
+
+const VIEWS = { guess: Guess, impostor: Impostor, author: Author, five: Five };
+
+// --- wyniki i gracze ---
+function Scores({ s, act, host, close }) {
+  const sorted = s.players.slice().sort((a, b) => b.score - a.score);
+  return html`<section class="card"><h2 style="margin-bottom:10px">Wyniki</h2>
+    <ul class="score">${sorted.map(p => html`<li key=${p.id}><span>${p.name}${p.id === s.me ? ' (Ty)' : ''}${p.online ? '' : ', rozłączony telefon'}</span>
+      ${host && p.id !== s.me && html`<${Confirm} question="Usunąć?" onYes=${() => act('kick', { id: p.id })}>Usuń<//>`}<b>${p.score}</b></li>`)}</ul></section>
+    ${s.game && html`<${Ticket} code=${s.code}/>`}
+    <div class="stack">
+      ${host && s.game && html`<${Confirm} cls="main" question="Zakończyć tę grę?" onYes=${() => { act('endGame'); close(); }}>Zakończ i wybierz inną grę<//>`}
+      ${host && html`<${Confirm} question="Wyzerować wszystkim?" onYes=${() => act('resetScores')}>Wyzeruj punkty<//>`}
+      <${Confirm} question="Na pewno wyjść?" onYes=${() => act('leave')}>Wyjdź z pokoju<//></div>`;
+}
+
+// --- całość ---
+function App() {
+  const [online, setOnline] = useState(false);
+  const [s, setS] = useState(null);
+  const [error, setError] = useState('');
+  const [toast, setToast] = useState('');
+  const [panel, setPanel] = useState(false);
+  const [replaced, setReplaced] = useState(false);
+  const [restoring, setRestoring] = useState(() => {
+    // Link do innego pokoju wygrywa z zapamiętanym miejscem.
+    const wanted = new URLSearchParams(location.search).get('pokoj')?.toUpperCase();
+    if (wanted && seat.get() && seat.get().code !== wanted) seat.set(null);
+    return !!seat.get();
+  });
+  const notice = useRef(null);
+
+  useEffect(() => connect({
+    status: setOnline,
+    message: m => {
+      if (m.t === 'state') {
+        if (notice.current !== null && m.noticeId > notice.current) setToast(m.notice);
+        notice.current = m.noticeId;
+        setRestoring(false); setError(''); setS(m);
+      } else if (m.t === 'error') { setError(m.msg); setToast(m.msg); }
+      else if (m.t === 'gone') { history.replaceState(null, '', location.pathname); notice.current = null; setRestoring(false); setPanel(false); setS(null); setError(m.msg); }
+      else if (m.t === 'replaced') setReplaced(true);
+    },
+  }), []);
+  useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(''), 4000); return () => clearTimeout(t); }, [toast]);
+
+  const game = s?.game;
+  useEffect(() => {
+    document.body.dataset.game = game || '';
+    document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--bg').trim();
+    scrollTo(0, 0);
+  }, [game, s?.g?.phase]);
+  const myTurn = s?.g && (s.g.teller === s.me || s.g.active === s.me);
+  useEffect(() => { if (myTurn) buzz(150); }, [myTurn]);
+  // Blokada wygaszania działa tylko przez https; w sieci domowej telefon po prostu wróci do gry po odblokowaniu.
+  useEffect(() => {
+    if (!game || !navigator.wakeLock) return;
+    let lock; const hold = () => { if (document.visibilityState === 'visible') navigator.wakeLock.request('screen').then(l => lock = l).catch(() => {}); };
+    hold(); document.addEventListener('visibilitychange', hold);
+    return () => { document.removeEventListener('visibilitychange', hold); lock?.release(); };
+  }, [game]);
+
+  if (replaced) return html`<main><h1>Grasz w innej karcie</h1><p>Ten pokój jest otwarty w innej karcie przeglądarki.</p><button class="main" onClick=${() => location.reload()}>Graj tutaj</button></main>`;
+  if (restoring) return html`<main><${Waiting}>Wracam do pokoju…<//></main>`;
+  if (!s) return html`<${Home} online=${online} error=${error}/>`;
+
+  const act = (a, data = {}) => {
+    const ok = online && send({ t: 'act', a, turn: s.g?.turn, ...data });
+    if (!ok) setToast('Brak połączenia, spróbuj za chwilę.');
+    return ok;
+  };
+  const host = s.host === s.me;
+  const who = id => s.players.find(p => p.id === id)?.name ?? '?';
+  const me = s.players.find(p => p.id === s.me);
+  const View = VIEWS[game];
+  return html`
+    ${!online && html`<div class="offline" role="status">Łączę ponownie…</div>`}
+    <main>
+      <header class="top"><b>${game ? GAMES[game].name : 'Domówka'}</b><button aria-expanded=${panel} onClick=${() => setPanel(!panel)}>${panel ? 'Wróć' : `Wyniki, masz ${me?.score ?? 0}`}</button></header>
+      ${s.canClaimHost && html`<div class="banner row wrap"><span>${who(s.host)} (prowadzi) ma rozłączony telefon.</span><button class="fit" onClick=${() => act('claimHost')}>Przejmij prowadzenie</button></div>`}
+      ${panel ? html`<${Scores} s=${s} act=${act} host=${host} close=${() => setPanel(false)}/>`
+        : View ? html`<${View} key=${game} s=${s} g=${s.g} act=${act} host=${host} who=${who}/>
+          ${s.aiEnabled && !s.g.loading && !s.g.fromAi && html`<p class="small push">AI chwilowo nie odpowiada, to pozycja z listy zapasowej.</p>`}`
+        : html`<${Lobby} s=${s} act=${act} host=${host}/>`}
+    </main>
+    ${toast && html`<div class="toast" role="alert">${toast}</div>`}`;
+}
+
+render(html`<${App}/>`, document.getElementById('app'));

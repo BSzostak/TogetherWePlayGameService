@@ -1,0 +1,4 @@
+target/
+ai.properties
+.idea/
+*.iml

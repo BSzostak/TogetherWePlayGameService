@@ -1,0 +1,288 @@
+package pl.domowka;
+
+import com.sun.net.httpserver.HttpServer;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.WebSocket;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Predicate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** Cała rozgrywka przez prawdziwe WebSockety, z podstawionym modelem AI. */
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class PartyTest {
+    static final JsonMapper JSON = JsonMapper.builder().build();
+    static final List<String> PROMPTS = new CopyOnWriteArrayList<>();
+    static final AtomicInteger SERIAL = new AtomicInteger();
+
+    @LocalServerPort
+    int port;
+
+    @DynamicPropertySource
+    static void fakeAi(DynamicPropertyRegistry registry) throws IOException {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/v1/chat/completions", ex -> {
+            PROMPTS.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            List<Map<String, String>> cards = new ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                int n = SERIAL.incrementAndGet();
+                cards.add(Map.of("a", "ai-słowo-" + n, "b", "ai-inne-" + n));
+            }
+            String content = JSON.writeValueAsString(Map.of("karty", cards));
+            byte[] body = JSON.writeValueAsBytes(Map.of("choices", List.of(Map.of("message", Map.of("content", content)))));
+            ex.sendResponseHeaders(200, body.length);
+            ex.getResponseBody().write(body);
+            ex.close();
+        });
+        server.start();
+        registry.add("ai.url", () -> "http://127.0.0.1:" + server.getAddress().getPort() + "/v1");
+        registry.add("ai.key", () -> "test");
+    }
+
+    class Phone implements WebSocket.Listener {
+        final WebSocket ws;
+        final StringBuilder buffer = new StringBuilder();
+        JsonNode state, seat, error, gone;
+
+        Phone() {
+            ws = HttpClient.newHttpClient().newWebSocketBuilder().buildAsync(URI.create("ws://localhost:" + port + "/ws"), this).join();
+        }
+
+        @Override
+        public CompletionStage<?> onText(WebSocket w, CharSequence data, boolean lastPart) {
+            buffer.append(data);
+            if (lastPart) {
+                JsonNode m = JSON.readTree(buffer.toString());
+                buffer.setLength(0);
+                synchronized (this) {
+                    switch (m.path("t").asString("")) {
+                        case "state" -> state = m;
+                        case "joined" -> seat = m;
+                        case "error" -> error = m;
+                        case "gone" -> gone = m;
+                        default -> { }
+                    }
+                    notifyAll();
+                }
+            }
+            w.request(1);
+            return null;
+        }
+
+        synchronized void await(Predicate<Phone> p) {
+            long end = System.currentTimeMillis() + 8000;
+            while (!p.test(this)) {
+                long left = end - System.currentTimeMillis();
+                if (left <= 0) throw new AssertionError("Nie doczekano się stanu. Ostatni: " + state);
+                try {
+                    wait(left);
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+        }
+
+        void send(Map<String, ?> m) {
+            ws.sendText(JSON.writeValueAsString(m), true).join();
+        }
+
+        void act(String action, Object... kv) {
+            Map<String, Object> m = new HashMap<>(Map.of("t", "act", "a", action));
+            if (state.has("g")) m.put("turn", g().path("turn").asInt());
+            for (int i = 0; i < kv.length; i += 2) m.put((String) kv[i], kv[i + 1]);
+            send(m);
+        }
+
+        synchronized JsonNode g() {
+            return state.path("g");
+        }
+
+        String id() {
+            return state.path("me").asString("");
+        }
+
+        int score() {
+            for (JsonNode p : state.path("players")) if (p.path("id").asString("").equals(id())) return p.path("score").asInt();
+            throw new AssertionError();
+        }
+    }
+
+    /** Czeka, aż wszyscy zobaczą ten sam etap gry z gotową kartą. */
+    void settle(List<Phone> all, Predicate<JsonNode> p) {
+        for (Phone ph : all) ph.await(x -> x.state.has("g") && !x.g().path("loading").asBoolean() && p.test(x.g()));
+    }
+
+    List<Phone> party(int n) {
+        List<Phone> all = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            Phone p = new Phone();
+            if (i == 0) p.send(Map.of("t", "create", "name", "G0"));
+            else p.send(Map.of("t", "join", "code", all.get(0).seat.path("code").asString(""), "name", "G" + i));
+            p.await(x -> x.state != null && x.seat != null);
+            all.add(p);
+        }
+        for (Phone p : all) p.await(x -> x.state.path("players").size() == n);
+        return all;
+    }
+
+    Phone by(List<Phone> all, String id) {
+        return all.stream().filter(p -> p.id().equals(id)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void guessGame() {
+        List<Phone> all = party(3);
+        all.get(1).act("start", "game", "guess");
+        all.get(1).await(p -> p.error != null);
+
+        all.get(0).act("options", "theme", "lata 90.");
+        all.get(0).act("start", "game", "guess");
+        settle(all, g -> true);
+        assertThat(PROMPTS).anyMatch(p -> p.contains("lata 90."));
+        Phone teller = by(all, all.get(0).g().path("teller").asString(""));
+        List<Phone> rest = all.stream().filter(p -> p != teller).toList();
+        String word = teller.g().path("word").asString("");
+        assertThat(word).startsWith("ai-słowo-");
+        rest.forEach(p -> assertThat(p.state.toString()).doesNotContain(word));
+
+        rest.get(0).act("answer", "text", word.toUpperCase());
+        teller.await(p -> p.g().path("answers").size() == 1);
+        JsonNode answer = teller.g().path("answers").path(0);
+        assertThat(answer.path("close").asBoolean()).isTrue();
+        rest.get(1).act("award", "id", answer.path("id").asInt());
+        int turn = teller.g().path("turn").asInt();
+        teller.act("award", "id", answer.path("id").asInt());
+        teller.act("award", "id", answer.path("id").asInt(), "turn", turn);
+        settle(all, g -> g.path("turn").asInt() > turn);
+        assertThat(rest.get(0).score()).isEqualTo(1);
+        assertThat(rest.get(1).score()).isZero();
+        int next = (all.indexOf(teller) + 1) % 3;
+        assertThat(teller.g().path("teller").asString("")).isEqualTo(all.get(next).id());
+
+        // Opowiadający wychodzi: kolej przechodzi dalej.
+        all.get(next).act("leave");
+        all.get(next).await(p -> p.gone != null);
+        List<Phone> left = all.stream().filter(p -> p != all.get(next)).toList();
+        settle(left, g -> g.path("teller").asString("").equals(all.get((next + 1) % 3).id()));
+    }
+
+    @Test
+    void impostorGame() {
+        List<Phone> all = party(4);
+        all.get(0).act("start", "game", "impostor");
+        settle(all, g -> true);
+        Phone impostor = all.stream().filter(p -> p.g().path("impostor").asBoolean()).findFirst().orElseThrow();
+        List<Phone> crew = all.stream().filter(p -> p != impostor).toList();
+        assertThat(crew.stream().map(p -> p.g().path("word").asString("")).distinct()).hasSize(1);
+        assertThat(impostor.g().path("word").asString("")).isNotEqualTo(crew.get(0).g().path("word").asString(""));
+
+        // Runda 1: pomyłka, gra toczy się dalej, a punkty nie zdradzają impostora.
+        for (Phone p : all) p.act("vote", "id", p == crew.get(0) ? crew.get(1).id() : crew.get(0).id());
+        settle(all, g -> g.path("round").asInt() == 2);
+        assertThat(impostor.score()).isZero();
+        assertThat(crew.get(0).g().path("lastVote").path("accused").asString("")).startsWith("G");
+
+        // Runda 2: złapany.
+        for (Phone p : all) p.act("vote", "id", p == impostor ? crew.get(0).id() : impostor.id());
+        settle(all, g -> g.path("revealed").asBoolean());
+        assertThat(impostor.g().path("caught").asBoolean()).isTrue();
+        assertThat(impostor.score()).isEqualTo(1);
+        crew.forEach(p -> assertThat(p.score()).isEqualTo(1));
+        all.get(0).act("next");
+        settle(all, g -> !g.path("revealed").asBoolean() && g.path("round").asInt() == 1);
+    }
+
+    @Test
+    void authorGame() {
+        List<Phone> all = party(3);
+        all.get(0).act("start", "game", "author");
+        settle(all, g -> g.path("phase").asString("").equals("write"));
+        for (Phone p : all) p.act("write", "text", "odpowiedź " + p.id());
+        for (int n = 1; n <= 3; n++) {
+            int number = n;
+            settle(all, g -> g.path("phase").asString("").equals("guess") && g.path("number").asInt() == number);
+            String author = all.get(0).g().path("answer").asString("").replace("odpowiedź ", "");
+            for (Phone p : all) {
+                assertThat(p.g().has("author")).isFalse();
+                assertThat(p.g().path("own").asBoolean()).isEqualTo(p.id().equals(author));
+                if (p.id().equals(author)) continue;
+                // Przy pierwszej odpowiedzi wszyscy zgadują, potem nikt.
+                String wrong = all.stream().map(Phone::id).filter(i -> !i.equals(author) && !i.equals(p.id())).findFirst().orElseThrow();
+                p.act("guess", "id", number == 1 ? author : wrong);
+            }
+            settle(all, g -> g.path("phase").asString("").equals("reveal"));
+            assertThat(all.get(0).g().path("author").asString("")).isEqualTo(author);
+            all.get(0).act("next");
+        }
+        settle(all, g -> g.path("phase").asString("").equals("write"));
+        assertThat(all.stream().mapToInt(Phone::score).sum()).isEqualTo(2 + 2 * 2);
+    }
+
+    @Test
+    void fiveSeconds() {
+        List<Phone> all = party(3);
+        all.get(0).act("start", "game", "five");
+        settle(all, g -> g.path("phase").asString("").equals("read"));
+        Phone active = by(all, all.get(0).g().path("active").asString(""));
+        Phone reader = by(all, all.get(0).g().path("reader").asString(""));
+        assertThat(active.g().has("category")).isFalse();
+        assertThat(reader.g().has("category")).isTrue();
+        reader.act("go");
+        settle(all, g -> g.path("phase").asString("").equals("count"));
+        long started = System.currentTimeMillis();
+        settle(all, g -> g.path("phase").asString("").equals("judge"));
+        assertThat(System.currentTimeMillis() - started).isBetween(4500L, 6000L);
+        active.act("judge", "ok", true);
+        for (Phone p : all) if (p != active) p.act("judge", "ok", true);
+        settle(all, g -> g.path("phase").asString("").equals("read"));
+        assertThat(active.score()).isEqualTo(1);
+        assertThat(all.get(0).g().path("active").asString("")).isEqualTo(reader.id());
+    }
+
+    @Test
+    void phoneComesBackAfterLosingConnection() {
+        List<Phone> all = party(3);
+        all.get(0).act("start", "game", "impostor");
+        settle(all, g -> true);
+        Phone lost = all.get(2);
+        String word = lost.g().path("word").asString("");
+        lost.ws.abort();
+        all.get(0).await(p -> !p.state.path("players").path(2).path("online").asBoolean());
+
+        Phone back = new Phone();
+        back.send(Map.of("t", "resume", "code", lost.seat.path("code").asString(""), "token", lost.seat.path("token").asString("")));
+        back.await(p -> p.state != null);
+        assertThat(back.id()).isEqualTo(lost.id());
+        assertThat(back.g().path("word").asString("")).isEqualTo(word);
+    }
+
+    @Test
+    void wrongCodeAndDuplicateName() {
+        List<Phone> all = party(1);
+        Phone p = new Phone();
+        p.send(Map.of("t", "join", "code", "QQQQ", "name", "X"));
+        p.await(x -> x.error != null);
+        p.error = null;
+        p.send(Map.of("t", "join", "code", all.get(0).seat.path("code").asString(""), "name", "g0"));
+        p.await(x -> x.error != null);
+        assertThat(p.state).isNull();
+    }
+}

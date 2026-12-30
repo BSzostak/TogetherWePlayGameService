@@ -1,0 +1,40 @@
+odkurzacz|sprzęt domowy
+Shrek|postać
+sałatka jarzynowa|jedzenie
+fajerwerki|sylwester
+Święty Mikołaj|postać
+korkociąg|kuchnia
+betoniarka|budowa
+kaloryfer|dom
+pingwin|zwierzę
+wesele|impreza
+dentysta|zawód
+winda|miejsce
+bigos|jedzenie
+hamak|rzecz
+karaoke|rozrywka
+komar|zwierzę
+paragon|zakupy
+namiot|wakacje
+szampan|napój
+papuga|zwierzę
+autobus nocny|transport
+budzik|rzecz
+teściowa|rodzina
+Adam Małysz|sportowiec
+Kopciuszek|postać z bajki
+siłownia|miejsce
+ksero|biuro
+pierogi|jedzenie
+grzybobranie|zajęcie
+kot|zwierzę
+parawan|plaża
+taksówkarz|zawód
+bałwan|zima
+drabina|narzędzie
+lodówka|sprzęt domowy
+kebab|jedzenie
+magik|zawód
+postanowienie noworoczne|sylwester
+krasnal ogrodowy|ogród
+sauna|miejsce

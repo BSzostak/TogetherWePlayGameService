@@ -1,0 +1,16 @@
+# Zapisz ten plik jako ai.properties (w tym samym folderze co domowka.jar).
+
+# --- Groq: darmowy plan bez karty. Klucz: https://console.groq.com/keys
+ai.key=TU_WKLEJ_KLUCZ
+
+# --- Mistral zamiast Groq (klucz: https://console.mistral.ai)
+# ai.url=https://api.mistral.ai/v1
+# ai.model=mistral-small-latest
+# ai.reasoning-effort=
+# ai.key=TU_WKLEJ_KLUCZ
+
+# --- Ollama: model na Twoim komputerze, bez klucza i bez limitów, ale wolniejszy
+# ai.url=http://localhost:11434/v1
+# ai.model=gemma3:12b
+# ai.reasoning-effort=
+# ai.key=ollama
