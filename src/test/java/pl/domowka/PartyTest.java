@@ -326,6 +326,32 @@ class PartyTest {
     }
 
     @Test
+    void bombGame() {
+        System.setProperty("bomba.min", "1500");
+        System.setProperty("bomba.max", "1600");
+        List<Phone> all = party(3);
+        all.get(0).act("start", "game", "bomb");
+        settle(all, g -> g.path("phase").asString("").equals("ready"));
+        Phone first = by(all, all.get(0).g().path("holder").asString(""));
+        Phone second = all.get((all.indexOf(first) + 1) % 3);
+        assertThat(second.g().has("category")).isFalse();
+        first.act("go");
+        settle(all, g -> g.path("phase").asString("").equals("tick"));
+        assertThat(first.state.toString()).doesNotContain("1500").doesNotContain("msLeft");
+        // Podwójne dotknięcie podaje bombę tylko raz.
+        first.act("pass", "from", first.id());
+        first.act("pass", "from", first.id());
+        settle(all, g -> g.path("holder").asString("").equals(second.id()));
+        settle(all, g -> g.path("phase").asString("").equals("boom"));
+        assertThat(all.get(0).g().path("holder").asString("")).isEqualTo(second.id());
+        assertThat(second.score()).isZero();
+        for (Phone p : all) if (p != second) assertThat(p.score()).isEqualTo(1);
+        second.act("next");
+        settle(all, g -> g.path("phase").asString("").equals("ready"));
+        assertThat(all.get(0).g().path("holder").asString("")).isEqualTo(second.id());
+    }
+
+    @Test
     void scaleGame() {
         List<Phone> all = party(2);
         Phone host = all.get(0), guest = all.get(1);

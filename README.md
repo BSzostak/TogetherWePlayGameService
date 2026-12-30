@@ -1,6 +1,6 @@
 # Domówka
 
-Gry imprezowe na telefony: pokoje z kodem i QR, wspólna punktacja, sześć gier. Hasła i pytania wymyśla w trakcie gry model AI.
+Gry imprezowe na telefony: pokoje z kodem i QR, wspólna punktacja, siedem gier. Hasła i pytania wymyśla w trakcie gry model AI.
 
 ## Uruchomienie na imprezę
 
@@ -30,6 +30,7 @@ Pokój czeka na graczy 4 godziny od ostatniej aktywności, także gdy wszyscy za
 - **5 sekund** (od 3): jedna osoba czyta kategorię i włącza czas, druga wymienia 3 rzeczy, reszta głosuje. Remis zalicza.
 - **Kalambury rysunkowe** (od 2): jedna osoba rysuje przez półtorej minuty, reszta wpisuje odpowiedzi albo zgaduje na głos, a rysujący zaznacza, kto odgadł. Kto pierwszy odgadnie, dostaje punkt, a drugi dostaje rysujący.
 - **Mniej więcej** (od 2): obiekty tworzą rząd od najmniejszego do największego. Każdy wstawia nowy obiekt w wybrane miejsce, punkt za dobre.
+- **Tykająca bomba** (od 2): kto ma bombę, mówi na głos jedną rzecz z kategorii i podaje ją dalej. Wybucha po losowych 20–60 sekundach. Punkt dostają wszyscy oprócz tej osoby, u której wybuchła.
 
 ## AI
 

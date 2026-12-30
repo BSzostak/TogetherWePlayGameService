@@ -5,12 +5,14 @@
 @font-face{font-family:B;font-weight:700;font-display:swap;src:url(vendor/barlow-latin-ext-700-normal.woff2);unicode-range:U+0100-02FF,U+1E00-1EFF}
 @font-face{font-family:B;font-weight:700;font-display:swap;src:url(vendor/barlow-latin-700-normal.woff2);unicode-range:U+0000-00FF,U+2000-206F,U+20AC}
 
-:root{color-scheme:light;--ink:#1b1712;--paper:#fff;--bg:#ffcb2e;--fg:var(--ink);--soft:rgb(27 23 18/.12);--guess:#2450e6;--impostor:#d22b22;--author:#ffa3c4;--five:#ff7f1f;--draw:#6a2bc4;--scale:#00697a}
+:root{color-scheme:light;--ink:#1b1712;--paper:#fff;--bg:#ffcb2e;--fg:var(--ink);--soft:rgb(27 23 18/.12);--guess:#2450e6;--impostor:#d22b22;--author:#ffa3c4;--five:#ff7f1f;--draw:#6a2bc4;--scale:#00697a;--bomb:#2a241e}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--fg);font:500 17px/1.45 B,system-ui,sans-serif;transition:background .25s;-webkit-tap-highlight-color:transparent}
 body[data-game=guess]{--bg:var(--guess);--fg:#fff;--soft:rgb(255 255 255/.18)}
 body[data-game=impostor]{--bg:var(--impostor);--fg:#fff;--soft:rgb(255 255 255/.18)}
 body[data-game=draw]{--bg:var(--draw);--fg:#fff;--soft:rgb(255 255 255/.18)}
+body[data-game=bomb]{--bg:var(--bomb);--fg:#fff;--soft:rgb(255 255 255/.16)}
+body[data-game=bomb] button.main{background:#ffcb2e;color:var(--ink)}
 body[data-game=scale]{--bg:var(--scale);--fg:#fff;--soft:rgb(255 255 255/.18)}
 body[data-game=author]{--bg:var(--author)}
 body[data-game=five]{--bg:var(--five)}
@@ -53,6 +55,7 @@ label{display:grid;gap:6px;font-weight:700}
 .games{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .games button{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;text-align:left;gap:14px;padding:14px;min-height:158px;border-radius:20px;background:var(--c);color:var(--t);font:800 27px/1 BC,sans-serif}
 .games button small{font:500 14px/1.3 B,sans-serif;display:block;margin-top:5px}
+.games button:last-child:nth-child(odd){grid-column:1/-1;min-height:120px}
 .games svg{width:52px;height:52px}
 .games button:disabled{opacity:1;filter:saturate(.35) brightness(.96)}
 .check{grid-template-columns:28px 1fr;align-items:center;gap:12px;min-height:44px}
@@ -75,6 +78,11 @@ label{display:grid;gap:6px;font-weight:700}
 .quote{font:800 clamp(30px,9vw,42px)/1.05 BC,sans-serif;overflow-wrap:anywhere}
 .clock{font:800 min(62vw,300px)/.85 BC,sans-serif;text-align:center;font-variant-numeric:tabular-nums}
 .bar{height:16px;border-radius:9px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;background:var(--ink)}
+.bomb{display:block;width:min(46vw,200px);margin:0 auto;opacity:.75}
+.bomb.mine{width:min(56vw,240px);opacity:1;animation:shake .35s infinite}
+@keyframes shake{25%{transform:rotate(-4deg) translateX(-3px)}75%{transform:rotate(4deg) translateX(3px)}}
+button.huge{min-height:110px;font:800 34px/1.05 BC,sans-serif}
+.boom{font-size:min(34vw,170px);text-align:center;color:#ffcb2e}
 .time{font:800 44px/1 BC,sans-serif;font-variant-numeric:tabular-nums}
 .pad{display:block;width:100%;aspect-ratio:1;background:#fff;border-radius:20px;touch-action:none}
 .pad.draws{cursor:crosshair}

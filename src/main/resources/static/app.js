@@ -8,16 +8,21 @@ const GAMES = {
   author: { name: 'Kto to napisał?', min: 3, t: '#1b1712', desc: 'Anonimowe odpowiedzi, zgadujecie autorów' },
   draw: { name: 'Kalambury rysunkowe', min: 2, t: '#fff', desc: 'Jedna osoba rysuje, reszta pisze, co to jest' },
   scale: { name: 'Mniej więcej', min: 2, t: '#fff', desc: 'Większe czy mniejsze? Ustawcie obiekty w rzędzie' },
+  bomb: { name: 'Tykająca bomba', min: 2, t: '#fff', desc: 'Powiedz coś z kategorii i oddaj bombę, zanim wybuchnie' },
   five: { name: '5 sekund', min: 3, t: '#1b1712', desc: 'Trzy rzeczy z kategorii, zanim minie czas' },
 };
 
 // --- ikony ---
+function Bomb({ cls = '' }) {
+  return html`<svg class=${cls} viewBox="0 0 52 52" aria-hidden="true"><path d="M33 15c2-7 8-8 11-4" fill="none" stroke="#c9a26b" stroke-width="3" stroke-linecap="round"/><path d="m45 3 1.5 4.500L51 6l-2.5 4 3 3.5-4.5-.5L45 17l-1.5-4-4.5.5 3-3.500L39 6l4.5 1.500z" fill="#ffcb2e"/><path d="m27 12 9 6-3 5-9-6z" fill="#8d8478"/><circle cx="22" cy="32" r="18" fill="#4a423a"/><path d="M11 29a12 12 0 0 1 8-9" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></svg>`;
+}
 const icon = {
   guess: html`<svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" fill="#ffcb2e"/><path d="M17 20a9 9 0 1 1 13 8c-3 1.6-4 3-4 6" fill="none" stroke="#1b1712" stroke-width="6" stroke-linecap="round"/><circle cx="26" cy="42" r="3.6" fill="#1b1712"/></svg>`,
   impostor: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M2 15c9 2 16 2 24-1 8 3 15 3 24 1 0 15-5 25-14 25-5 0-7-5-10-5s-5 5-10 5C7 40 2 30 2 15z" fill="#1b1712"/><path d="M9 23c5-2 9-1 12 3-4 3-9 3-12-3zM43 23c-5-2-9-1-12 3 4 3 9 3 12-3z" fill="#fff"/></svg>`,
   author: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M4 48l4-14L36 6l10 10-28 28z" fill="#1b1712"/><path d="M36 6l4-4 10 10-4 4z" fill="#d22b22"/><path d="M4 48l2-7 5 5z" fill="#fff"/></svg>`,
   draw: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M4 6h44v32H4z" fill="#fff"/><path d="M10 30c5-16 10-16 12-6s7 6 9-3 6-8 10-6" fill="none" stroke="#d22b22" stroke-width="5" stroke-linecap="round"/><path d="M14 38h6l-4 12h-6zM32 38h6l4 12h-6z" fill="#ffcb2e"/></svg>`,
   scale: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M3 38h10v11H3zM21 25h10v24H21zM39 4h10v45H39z" fill="#ffcb2e"/></svg>`,
+  bomb: html`<${Bomb}/>`,
   five: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M21 1h10v7H21z" fill="#1b1712"/><circle cx="26" cy="29" r="22" fill="#1b1712"/><circle cx="26" cy="29" r="16" fill="#fff"/><path d="M26 29V13a16 16 0 0 1 14 24z" fill="#d22b22"/></svg>`,
 };
 
@@ -79,7 +84,7 @@ function Home({ online, error }) {
   const ready = online && name.trim() && (!joining || code.length === 4);
   return html`<main>
     <${HomeArt}/>
-    <div class="center"><h1>Domówka</h1><p>Sześć gier na imprezę. Każdy gra na swoim telefonie.</p></div>
+    <div class="center"><h1>Domówka</h1><p>Siedem gier na imprezę. Każdy gra na swoim telefonie.</p></div>
     <form class="stack" onSubmit=${go}>
       <label for="name">Twoje imię<input type="text" id="name" maxlength="16" autocomplete="given-name" value=${name} onInput=${e => setName(e.target.value)}/></label>
       ${joining && html`<label for="code">Kod pokoju<input type="text" id="code" class="code-input" maxlength="4" autocomplete="off" autocapitalize="characters" value=${code}
@@ -317,7 +322,51 @@ function Scale({ s, g, act, host, who }) {
     ${g.fromAi && html`<p class="small">Liczby podaje AI, więc mogą być przybliżone.</p>`}`;
 }
 
-const VIEWS = { guess: Guess, impostor: Impostor, author: Author, five: Five, draw: Draw, scale: Scale };
+// --- Tykająca bomba ---
+/** Tyka coraz szybciej według czasu, który minął. Nie zdradza, ile zostało, bo tego telefon nie wie. */
+function useTicking(elapsed, loud) {
+  const start = useRef(performance.now() - elapsed);
+  useEffect(() => {
+    let t;
+    const tick = () => {
+      const s = (performance.now() - start.current) / 1000;
+      if (loud) { beep(s * 10 % 2 < 1 ? 880 : 740, 40); buzz(30); }
+      t = setTimeout(tick, Math.max(180, 900 - s * 13));
+    };
+    tick();
+    return () => clearTimeout(t);
+  }, [loud]);
+}
+
+function Ticking({ g, act, host, who, mine }) {
+  useTicking(g.elapsedMs, mine);
+  const pass = () => act('pass', { from: g.holder });
+  return html`
+    <div class="center"><p>Kategoria</p><div class="quote">${g.category}</div></div>
+    <${Bomb} cls=${'bomb' + (mine ? ' mine' : '')}/>
+    ${mine ? html`<h1 class="center">Masz bombę!</h1><button class="main huge" onClick=${pass}>Dalej, do: ${who(g.nextUp)}</button><p class="center">Powiedz na głos jedną rzecz, której jeszcze nie było, i dotknij.</p>`
+      : html`<h1 class="center">Bombę ma ${who(g.holder)}</h1><p class="center">Następna osoba: <b>${who(g.nextUp)}</b>. Gdy odpowiedź nie pasuje albo już była, protestujcie na głos.</p>
+        ${host && html`<${Confirm} key=${g.holder} question="Przekazać za tę osobę?" onYes=${pass}>Przekaż za: ${who(g.holder)}<//>`}`}`;
+}
+
+function BombView({ s, g, act, host, who }) {
+  const mine = g.holder === s.me;
+  useEffect(() => { if (g.phase === 'boom') { beep(90, 900); buzz([400, 80, 400]); } }, [g.phase]);
+  if (g.phase === 'tick') return html`<${Ticking} g=${g} act=${act} host=${host} who=${who} mine=${mine}/>`;
+  if (g.phase === 'boom') return html`<h1 class="boom">Bum!</h1>
+    <h2 class="center">${mine ? 'Bomba wybuchła u Ciebie.' : `Bomba wybuchła: ${who(g.holder)}.`}</h2>
+    <p class="center">Wszyscy pozostali dostają po punkcie. Kategoria: ${g.category}.</p>
+    ${mine || host ? html`<button class="main" onClick=${() => act('next')}>Następna runda</button>` : html`<p class="center">Następną rundę zaczyna ${who(g.holder)}.</p>`}`;
+  return html`<h1>${mine ? 'Odpalasz Ty!' : `Odpala ${who(g.holder)}`}</h1>
+    ${mine ? (g.loading ? html`<div class="card"><${Waiting}>AI wymyśla kategorię…<//></div>` : html`
+      <div class="card"><p>Kategoria</p><div class="quote">${g.category}</div></div>
+      <p>Przeczytaj na głos i odpal bombę. Wybuchnie po 20–60 sekundach, nikt nie wie kiedy.</p>
+      <button class="main" onClick=${() => act('go')}>Odpal bombę</button><button onClick=${() => act('swap')}>Inna kategoria</button>`)
+      : html`<${Bomb} cls="bomb"/><p class="center">Gdy dostaniesz bombę, powiedz jedną rzecz z kategorii i podaj ją dalej. Kolejność jest taka jak w pokoju.</p>`}
+    ${host && !mine && html`<${Confirm} key=${g.turn} question="Pominąć tę osobę?" onYes=${() => act('skip')}>Pomiń kolejkę<//>`}`;
+}
+
+const VIEWS = { bomb: BombView, guess: Guess, impostor: Impostor, author: Author, five: Five, draw: Draw, scale: Scale };
 
 // --- wyniki i gracze ---
 /** Gracze od najlepszego, z miejscem; remis to to samo miejsce. */
@@ -378,7 +427,7 @@ function App() {
     document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--bg').trim();
     scrollTo(0, 0);
   }, [game, s?.g?.phase]);
-  const myTurn = s?.g && (s.g.teller === s.me || s.g.active === s.me || s.g.drawer === s.me);
+  const myTurn = s?.g && (s.g.teller === s.me || s.g.active === s.me || s.g.drawer === s.me || s.g.phase === 'ready' && s.g.holder === s.me);
   useEffect(() => { if (myTurn) buzz(150); }, [myTurn]);
   // Blokada wygaszania działa tylko przez https; w sieci domowej telefon po prostu wróci do gry po odblokowaniu.
   useEffect(() => {

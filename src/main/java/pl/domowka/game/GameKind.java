@@ -32,6 +32,12 @@ public enum GameKind {
             Forma ma pasować po liczbie 3, np. „rzeczy, których nie mówi się teściowej”, „polskie rzeki”, \
             „powody, żeby wcześniej wyjść z imprezy”. \
             Wymieszaj proste i absurdalne. Pole b zostaw puste."""),
+    BOMB("bomb", 2, false, BombGame::new, """
+            Gra „Tykająca bomba”: gracze po kolei, w pośpiechu, mówią na głos po jednej rzeczy z kategorii. \
+            Pole a: kategoria w mianowniku liczby mnogiej, zaczęta małą literą, do 50 znaków \
+            (np. „rzeczy, które są w lodówce”, „dodatki do pizzy”, „powody spóźnienia”). \
+            Każdy dorosły musi od ręki podać do niej co najmniej 15 różnych odpowiedzi. \
+            Wymieszaj proste i zabawne. Pole b zostaw puste."""),
     DRAW("draw", 2, true, DrawGame::new, """
             Gra „Kalambury rysunkowe”: jedna osoba rysuje hasło palcem na telefonie, a reszta wpisuje, co to jest. \
             Pole a: hasło, 1–2 słowa w mianowniku, konkretna rzecz, zwierzę, postać, miejsce albo prosta czynność, \
