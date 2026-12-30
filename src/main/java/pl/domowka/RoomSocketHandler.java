@@ -3,6 +3,7 @@ package pl.domowka;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
@@ -13,7 +14,12 @@ import pl.domowka.ai.CardGenerator;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -29,21 +35,38 @@ class RoomSocketHandler extends TextWebSocketHandler {
     private static final String ALPHABET = "ABCDEFGHJKLMNPRSTUWXYZ";
     private static final int MAX_ROOMS = 500;
     private static final long SILENCE_MS = 45_000;
-    private static final long ROOM_TTL_MS = TimeUnit.HOURS.toMillis(12);
+    /** Tyle pokój czeka na graczy, gdy nikt nie jest połączony. */
+    private static final long ROOM_TTL_MS = TimeUnit.HOURS.toMillis(4);
 
     private record Seat(Room room, Player player) {}
 
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();
     private final Map<String, Seat> seats = new ConcurrentHashMap<>();
     private final ScheduledExecutorService scheduler = Executors.newScheduledThreadPool(2);
+    private final HttpClient http = HttpClient.newHttpClient();
     private final SecureRandom random = new SecureRandom();
     private final JsonMapper json;
     private final CardGenerator generator;
 
-    RoomSocketHandler(JsonMapper json, CardGenerator generator) {
+    RoomSocketHandler(JsonMapper json, CardGenerator generator, @Value("${app.keep-alive-url}") String keepAliveUrl) {
         this.json = json;
         this.generator = generator;
         scheduler.scheduleWithFixedDelay(this::sweep, 5, 5, TimeUnit.SECONDS);
+        if (!keepAliveUrl.isBlank())
+            scheduler.scheduleWithFixedDelay(() -> keepAwake(keepAliveUrl), 8, 8, TimeUnit.MINUTES);
+    }
+
+    /**
+     * Darmowy hosting usypia program po 15 minutach bez ruchu, a z nim pokoje. Dopóki jakiś pokój czeka na graczy
+     * (najwyżej ROOM_TTL_MS), program odwiedza sam siebie pod publicznym adresem.
+     */
+    private void keepAwake(String url) {
+        if (rooms.isEmpty()) return;
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url + "/api/health")).timeout(Duration.ofSeconds(20)).build();
+        http.sendAsync(request, HttpResponse.BodyHandlers.discarding())
+                .whenComplete((r, e) -> {
+                    if (e != null) log.warn("Nie udało się podtrzymać działania: {}", e.toString());
+                });
     }
 
     @PreDestroy
@@ -180,6 +203,7 @@ class RoomSocketHandler extends TextWebSocketHandler {
             if (p.session == null || !p.session.getId().equals(sessionId)) return;
             p.session = null;
             p.lastSeen = System.currentTimeMillis();
+            seat.room.lastActive = p.lastSeen;
             broadcast(seat.room);
             // Po tym czasie inni zobaczą przycisk przejęcia prowadzenia.
             if (seat.room.isHost(p))

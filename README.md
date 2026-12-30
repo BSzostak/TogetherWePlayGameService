@@ -20,7 +20,7 @@ Telefony nie mogą się połączyć? Najczęściej winna jest zapora, sieć Wi-F
 2. Otwórz https://render.com/deploy?repo=https://github.com/BSzostak/TogetherWePlayGameService i zaloguj się.
 3. W polu `AI_KEY` wklej klucz Groq (sam klucz wpisuj tylko tam, nigdy do repozytorium) i zatwierdź. Po zbudowaniu dostaniesz adres `https://….onrender.com`.
 
-Darmowy serwer zasypia po 15 minutach bez ruchu, a pokoje i punkty wtedy znikają. Budzi się przy wejściu na stronę, co trwa minutę lub dłużej. W czasie imprezy wystarczy, że jeden ekran ma otwartą grę i nie wygasa (np. laptop). Render może też czasem sam zrestartować darmowy serwer. Nową wersję z GitHuba wdraża przycisk Manual Deploy, Deploy latest commit. Uruchamia program od nowa, więc nie rób tego w trakcie gry.
+Pokój czeka na graczy 4 godziny od ostatniej aktywności, także gdy wszyscy zamkną stronę: program sam pilnuje, żeby darmowy serwer w tym czasie nie zasnął (`keepAwake` w `RoomSocketHandler`). Bez otwartych pokojów serwer zasypia po 15 minutach i budzi się przy wejściu na stronę, co trwa około minuty. Render może też czasem sam zrestartować darmowy serwer. Nową wersję z GitHuba wdraża przycisk Manual Deploy, Deploy latest commit. Uruchamia program od nowa, więc nie rób tego w trakcie gry.
 
 ## Zasady
 

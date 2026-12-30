@@ -51,6 +51,12 @@ class PartyTest {
                 else cards.add(Map.of("a", i == 0 && PROMPTS.get(PROMPTS.size() - 1).contains("Kto to napisał") ? "Co dostałeś " + n : "ai-słowo-" + n, "b", "ai-inne-" + n));
             }
             String content = JSON.writeValueAsString(Map.of("karty", cards));
+            // Serie „Mniej więcej” dostawca odrzuca za format: program ma ponowić prośbę bez trybu JSON.
+            if (scale && PROMPTS.get(PROMPTS.size() - 1).contains("response_format")) {
+                ex.sendResponseHeaders(400, -1);
+                ex.close();
+                return;
+            }
             byte[] body = JSON.writeValueAsBytes(Map.of("choices", List.of(Map.of("message", Map.of("content", content)))));
             ex.sendResponseHeaders(200, body.length);
             ex.getResponseBody().write(body);
@@ -302,6 +308,7 @@ class PartyTest {
         Phone host = all.get(0), guest = all.get(1);
         host.act("start", "game", "scale");
         settle(all, g -> g.path("phase").asString("").equals("place"));
+        assertThat(host.g().path("fromAi").asBoolean()).isTrue();
         String first = host.g().path("line").path(0).path("name").asString("");
         for (int n = 2; ; n++) {
             assertThat(host.g().has("slot")).isFalse();

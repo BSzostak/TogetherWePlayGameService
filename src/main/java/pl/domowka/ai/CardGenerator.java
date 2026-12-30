@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import pl.domowka.Room;
 import pl.domowka.game.GameKind;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -30,6 +31,14 @@ public class CardGenerator {
     /** Formy zdradzające płeć („dostałeś”, „chciałabyś”, „łaś”). Model bywa głuchy na prośbę, żeby ich nie używać. */
     private static final Pattern GENDERED = Pattern.compile("(łeś|łaś|łbyś|łabyś)(?!\\p{L})");
     private static final long PAUSE_AFTER_FAILURE_MS = 60_000;
+
+    /** Model odpowiedział, ale nie dało się z tego zrobić kart. Dostawca działa, więc warto od razu spróbować ponownie. */
+    private static class BadAnswer extends RuntimeException {
+        BadAnswer(String message) {
+            super(message);
+        }
+    }
+
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
     private final JsonMapper json;
@@ -62,12 +71,25 @@ public class CardGenerator {
     }
 
     CompletableFuture<List<Card>> generate(GameKind kind, String theme, List<String> avoid) {
+        return ask(kind, theme, avoid, true)
+                .exceptionallyCompose(e -> e.getCause() instanceof BadAnswer
+                        ? ask(kind, theme, avoid, false) : CompletableFuture.failedFuture(e))
+                .whenComplete((cards, e) -> {
+                    if (e == null) return;
+                    if (!(e.getCause() instanceof BadAnswer))
+                        pausedUntil = Math.max(pausedUntil, System.currentTimeMillis() + PAUSE_AFTER_FAILURE_MS);
+                    log.warn("AI zawiodło, używam listy zapasowej. Powód: {}", e.toString());
+                });
+    }
+
+    /** Tryb JSON pilnuje formatu, ale potrafi odrzucić całą odpowiedź za drobiazg, dlatego druga próba idzie bez niego. */
+    private CompletableFuture<List<Card>> ask(GameKind kind, String theme, List<String> avoid, boolean jsonMode) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
         body.put("temperature", 0.8);
         body.put("max_tokens", 3000);
         if (!reasoningEffort.isEmpty()) body.put("reasoning_effort", reasoningEffort);
-        body.put("response_format", Map.of("type", "json_object"));
+        if (jsonMode) body.put("response_format", Map.of("type", "json_object"));
         body.put("messages", List.of(
                 Map.of("role", "system", "content", SYSTEM + kind.jsonFormat),
                 Map.of("role", "user", "content", prompt(kind, theme, avoid))));
@@ -80,16 +102,14 @@ public class CardGenerator {
         return http.sendAsync(request, HttpResponse.BodyHandlers.ofString())
                 .orTimeout(timeoutSeconds, TimeUnit.SECONDS)
                 .thenApply(r -> {
-                    if (r.statusCode() != 200)
-                        throw new IllegalStateException("HTTP " + r.statusCode() + ": " + Room.clean(r.body(), 300));
+                    if (r.statusCode() != 200) {
+                        String reason = "HTTP " + r.statusCode() + ": " + Room.clean(r.body(), 300);
+                        if (r.statusCode() == 400) throw new BadAnswer(reason);
+                        throw new IllegalStateException(reason);
+                    }
                     List<Card> cards = parse(kind, r.body());
-                    if (cards.isEmpty()) throw new IllegalStateException("model nie zwrócił żadnej poprawnej karty");
+                    if (cards.isEmpty()) throw new BadAnswer("brak poprawnych kart");
                     return cards;
-                })
-                .whenComplete((cards, e) -> {
-                    if (e == null) return;
-                    pausedUntil = System.currentTimeMillis() + PAUSE_AFTER_FAILURE_MS;
-                    log.warn("AI nie odpowiada, przez minutę używam listy zapasowej. Powód: {}", e.toString());
                 });
     }
 
@@ -98,7 +118,13 @@ public class CardGenerator {
         int from = content.indexOf('{'), to = content.lastIndexOf('}');
         if (from < 0 || to < from) return List.of();
         List<Card> cards = new ArrayList<>();
-        for (JsonNode n : json.readTree(content.substring(from, to + 1)).path("karty")) {
+        JsonNode root;
+        try {
+            root = json.readTree(content.substring(from, to + 1));
+        } catch (JacksonException e) {
+            throw new BadAnswer("niepoprawny JSON");
+        }
+        for (JsonNode n : root.path("karty")) {
             String a = Room.clean(n.path("a").asString(""), 160);
             String b = Room.clean(n.path("b").asString(""), 60);
             if (a.isEmpty() || kind.twoFields && (b.isEmpty() || a.equalsIgnoreCase(b))) continue;

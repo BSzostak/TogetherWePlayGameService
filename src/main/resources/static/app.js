@@ -117,6 +117,7 @@ function Theme({ s, act }) {
 function Lobby({ s, act, host }) {
   const n = s.players.length;
   return html`
+    ${s.players.some(p => p.score > 0) && html`<section class="card"><h2 style="margin-bottom:10px">Wyniki</h2><${Table} s=${s}/></section>`}
     <${Ticket} code=${s.code}/>
     <section class="stack"><h3>W pokoju: ${n}</h3>
       <ul class="people">${s.players.map(p => html`<li key=${p.id} class=${p.online ? '' : 'off'}>${p.name}${p.id === s.host ? ' (prowadzi)' : ''}</li>`)}</ul></section>
@@ -313,11 +314,20 @@ function Scale({ s, g, act, host, who }) {
 const VIEWS = { guess: Guess, impostor: Impostor, author: Author, five: Five, draw: Draw, scale: Scale };
 
 // --- wyniki i gracze ---
+/** Gracze od najlepszego, z miejscem; remis to to samo miejsce. */
+const ranking = players => players.slice().sort((a, b) => b.score - a.score)
+  .map(p => ({ ...p, place: 1 + players.filter(o => o.score > p.score).length }));
+
+/** Pasek wyników, zawsze na ekranie. */
+const ScoreStrip = ({ s, open }) => html`<button class="strip" aria-label="Pokaż tabelę wyników" onClick=${open}>
+  ${ranking(s.players).map(p => html`<span key=${p.id} class=${p.id === s.me ? 'me' : ''}>${p.place}. ${p.name} <b>${p.score}</b></span>`)}</button>`;
+
+const Table = ({ s, extra }) => html`<ol class="score">${ranking(s.players).map(p => html`<li key=${p.id} class=${p.score > 0 && p.place === 1 ? 'first' : ''}>
+  <i>${p.place}.</i><span>${p.name}${p.id === s.me ? ' (Ty)' : ''}${p.online ? '' : ', rozłączony telefon'}</span>${extra?.(p)}<b>${p.score}</b></li>`)}</ol>`;
+
 function Scores({ s, act, host, close }) {
-  const sorted = s.players.slice().sort((a, b) => b.score - a.score);
   return html`<section class="card"><h2 style="margin-bottom:10px">Wyniki</h2>
-    <ul class="score">${sorted.map(p => html`<li key=${p.id}><span>${p.name}${p.id === s.me ? ' (Ty)' : ''}${p.online ? '' : ', rozłączony telefon'}</span>
-      ${host && p.id !== s.me && html`<${Confirm} question="Usunąć?" onYes=${() => act('kick', { id: p.id })}>Usuń<//>`}<b>${p.score}</b></li>`)}</ul></section>
+    <${Table} s=${s} extra=${p => host && p.id !== s.me && html`<${Confirm} question="Usunąć?" onYes=${() => act('kick', { id: p.id })}>Usuń<//>`}/></section>
     ${s.game && html`<${Ticket} code=${s.code}/>`}
     <div class="stack">
       ${host && s.game && html`<${Confirm} cls="main" question="Zakończyć tę grę?" onYes=${() => { act('endGame'); close(); }}>Zakończ i wybierz inną grę<//>`}
@@ -383,12 +393,12 @@ function App() {
   };
   const host = s.host === s.me;
   const who = id => s.players.find(p => p.id === id)?.name ?? '?';
-  const me = s.players.find(p => p.id === s.me);
   const View = VIEWS[game];
   return html`
     ${!online && html`<div class="offline" role="status">Łączę ponownie…</div>`}
     <main>
-      <header class="top"><b>${game ? GAMES[game].name : 'Domówka'}</b><button aria-expanded=${panel} onClick=${() => setPanel(!panel)}>${panel ? 'Wróć' : `Wyniki, masz ${me?.score ?? 0}`}</button></header>
+      <header class="top"><b>${game ? GAMES[game].name : 'Domówka'}</b><button aria-expanded=${panel} onClick=${() => setPanel(!panel)}>${panel ? 'Wróć' : 'Menu'}</button></header>
+      ${game && !panel && html`<${ScoreStrip} s=${s} open=${() => setPanel(true)}/>`}
       ${s.canClaimHost && html`<div class="banner row wrap"><span>${who(s.host)} (prowadzi) ma rozłączony telefon.</span><button class="fit" onClick=${() => act('claimHost')}>Przejmij prowadzenie</button></div>`}
       ${panel ? html`<${Scores} s=${s} act=${act} host=${host} close=${() => setPanel(false)}/>`
         : View ? html`<${View} key=${game} s=${s} g=${s.g} act=${act} host=${host} who=${who}/>

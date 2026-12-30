@@ -37,11 +37,11 @@ public enum GameKind {
             Pole a: hasło, 1–2 słowa w mianowniku, konkretna rzecz, zwierzę, postać, miejsce albo prosta czynność, \
             którą da się narysować w minutę bez liter i cyfr (np. „bałwan”, „kot na dachu”, „wędkarz”). \
             Bez pojęć abstrakcyjnych i nazwisk. Pole b: krótka kategoria. Wymieszaj łatwe i trudniejsze."""),
-    SCALE("scale", 2, true, 4, 2, """
+    SCALE("scale", 2, true, 3, 2, """
             {"karty":[{"a":"...","b":"...","obiekty":[{"n":"...","w":1.5}]}]}.""", ScaleGame::new, """
             Gra „Mniej więcej”: gracze układają obiekty od najmniejszej do największej wartości jednej cechy. \
             Karta to jedna seria. Pole a: cecha, krótko (np. „Ile waży”, „Najwyższa prędkość”, „Jak długo żyje”). \
-            Pole b: jednostka (np. „kg”, „km/h”, „lat”), jedna dla całej serii. Pole obiekty: dokładnie 9 obiektów, \
+            Pole b: jednostka (np. „kg”, „km/h”, „lat”), jedna dla całej serii. Pole obiekty: dokładnie 8 obiektów, \
             n to nazwa po polsku, w to wartość jako sama liczba w tej jednostce. Wartości mają być prawdziwe i dobrze Ci znane; \
             gdy nie masz pewności, wybierz inny obiekt. Muszą wyraźnie się różnić, o co najmniej 20%. \
             Mieszaj obiekty oczywiste z zaskakującymi. Nie używaj dat ani lat powstania. Każda karta ma inną cechę.""");
