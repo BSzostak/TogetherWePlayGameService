@@ -12,36 +12,90 @@ const GAMES = {
   five: { name: '5 sekund', min: 3, desc: 'Trzy rzeczy z kategorii, zanim minie czas' },
 };
 
-// --- ikony ---
-function Bomb({ cls = '' }) {
-  return html`<svg class=${cls} viewBox="0 0 52 52" aria-hidden="true"><path d="M33 15c2-7 8-8 11-4" fill="none" stroke="#c9a26b" stroke-width="3" stroke-linecap="round"/><path d="m45 3 1.5 4.500L51 6l-2.5 4 3 3.5-4.5-.5L45 17l-1.5-4-4.5.5 3-3.500L39 6l4.5 1.500z" fill="#ffcb2e"/><path d="m27 12 9 6-3 5-9-6z" fill="#8d8478"/><circle cx="22" cy="32" r="17" fill="#2b2b36" stroke="#8f8d9c" stroke-width="2"/><path d="M11 29a12 12 0 0 1 8-9" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></svg>`;
-}
-// Ikony biorą kolor swojej gry z currentColor.
-const icon = {
-  guess: html`<svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" fill="currentColor"/><path d="M17 20a9 9 0 1 1 13 8c-3 1.6-4 3-4 6" fill="none" stroke="#0b0b0f" stroke-width="6" stroke-linecap="round"/><circle cx="26" cy="42" r="3.6" fill="#0b0b0f"/></svg>`,
-  impostor: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M2 15c9 2 16 2 24-1 8 3 15 3 24 1 0 15-5 25-14 25-5 0-7-5-10-5s-5 5-10 5C7 40 2 30 2 15z" fill="currentColor"/><path d="M9 23c5-2 9-1 12 3-4 3-9 3-12-3zM43 23c-5-2-9-1-12 3 4 3 9 3 12-3z" fill="#0b0b0f"/></svg>`,
-  author: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M4 48l4-14L36 6l10 10-28 28z" fill="currentColor"/><path d="M36 6l4-4 10 10-4 4z" fill="#fff"/><path d="M4 48l2-7 5 5z" fill="#fff"/></svg>`,
-  draw: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M14 38h6l-4 12h-6zM32 38h6l4 12h-6z" fill="currentColor"/><path d="M4 6h44v32H4z" fill="#fff"/><path d="M10 30c5-16 10-16 12-6s7 6 9-3 6-8 10-6" fill="none" stroke="#6a2bc4" stroke-width="5" stroke-linecap="round"/></svg>`,
-  scale: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M3 38h10v11H3zM21 25h10v24H21zM39 4h10v45H39z" fill="currentColor"/></svg>`,
-  bomb: html`<${Bomb}/>`,
-  five: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M21 1h10v7H21z" fill="currentColor"/><circle cx="26" cy="29" r="22" fill="currentColor"/><circle cx="26" cy="29" r="16" fill="#0b0b0f"/><path d="M26 29V13a16 16 0 0 1 14 24z" fill="#fff"/></svg>`,
-};
-
-function HomeArt() {
-  const colors = ['#fff', '#ff8fc0', '#5c95ff', '#ffcb2e', '#b184ff', '#1fd6c6', '#ff8f33'];
-  const ball = [];
-  // Kafelki zwężają się ku krawędziom, jak na kuli.
-  for (let r = 0; r < 9; r++) for (let c = 0; c < 10; c++) {
-    const y = 121 - 74 * Math.cos(Math.PI * r / 9), y2 = 121 - 74 * Math.cos(Math.PI * (r + 1) / 9);
-    const x = 150 - 74 * Math.cos(Math.PI * c / 10), x2 = 150 - 74 * Math.cos(Math.PI * (c + 1) / 10);
-    ball.push(html`<rect x=${x} y=${y} width=${Math.max(1, x2 - x - 2)} height=${Math.max(1, y2 - y - 2)} fill=${colors[(r * 3 + c * 5 + r * c) % 7]} style=${`animation-delay:-${(r * 7 + c * 11) % 32 / 10}s`}/>`);
+// --- grafiki z kropek ---
+/** Obrazek na siatce n×n; f(x, y) dla punktów 0–1 zwraca 0 (pusto), 1 (biała kropka) albo 2 (bursztynowa). */
+function Dots({ n = 21, f, cls = '' }) {
+  const out = [];
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    const k = f((c + .5) / n, (r + .5) / n);
+    if (k) out.push(html`<circle class=${k === 2 ? 'dot hot' : 'dot'} cx=${c * 4 + 2} cy=${r * 4 + 2} r="1.4"/>`);
   }
-  const rays = Array.from({ length: 10 }, (_, i) => html`<path d="M150 121 L134 -110 L166 -110z" fill=${colors[1 + i % 6]} opacity=".17" transform=${`rotate(${i * 36 + 18} 150 121)`}/>`);
-  return html`<svg class="home-art" viewBox="0 0 300 210" overflow="visible" aria-hidden="true">
-    ${rays}<path d="M148 -40h4v90h-4z" fill="#6d6b7a"/>
-    <circle cx="150" cy="121" r="77" fill="#17171f"/><clipPath id="b"><circle cx="150" cy="121" r="74"/></clipPath><g clip-path="url(#b)">${ball}</g>
-    <radialGradient id="shade" cx=".35" cy=".3" r=".75"><stop offset=".35" stop-color="#07070a" stop-opacity="0"/><stop offset="1" stop-color="#07070a" stop-opacity=".8"/></radialGradient><circle cx="150" cy="121" r="77" fill="url(#shade)"/>
-    <path d="M138 36h24v12h-24z" fill="#8f8d9c"/></svg>`;
+  return html`<svg class=${cls} viewBox=${`0 0 ${n * 4} ${n * 4}`} aria-hidden="true">${out}</svg>`;
+}
+const near = (x, y, cx, cy) => Math.hypot(x - cx, y - cy);
+const box = (x, y, l, t, r, b) => x > l && x < r && y > t && y < b;
+const shapes = {
+  guess: (x, y) => {
+    if (Math.abs(near(x, y, .5, .5) - .45) < .035) return 1;
+    const arc = Math.abs(near(x, y, .5, .37) - .13) < .045 && !(x < .5 && y > .37);
+    return arc || box(x, y, .45, .47, .55, .64) || box(x, y, .45, .7, .55, .8) ? 2 : 0;
+  },
+  impostor: (x, y) => {
+    const m = Math.abs(x - .5), eye = ((m - .23) / .15) ** 2 + ((y - .43 + (m - .23) * .35) / .1) ** 2;
+    if (eye < .3) return 2;
+    if (eye < 1.25) return 0;
+    return y > .22 - m * .16 + (m < .08 ? .06 : 0) && y < .8 - 1.1 * Math.max(0, m - .24) - Math.max(0, .16 - m) * 1.5 && m < .49 ? 1 : 0;
+  },
+  author: (x, y) => {
+    const along = (x - y + 1) / 2, across = Math.abs(x + y - 1);
+    if (across > .17 || along < .1 || along > .9) return 0;
+    if (along < .26) return across < (along - .08) * .95 ? 2 : 0;
+    return along > .74 && along < .79 ? 0 : 1;
+  },
+  draw: (x, y) => {
+    if (box(x, y, .04, .1, .96, .76)) {
+      if (!box(x, y, .09, .15, .91, .71)) return 1;
+      return Math.abs(y - (.43 - .17 * Math.sin((x - .16) * 11))) < .05 && x > .16 && x < .84 ? 2 : 0;
+    }
+    return y > .76 && y < .96 && Math.abs(Math.abs(x - .5) - (.16 + (y - .76) * .5)) < .03 ? 1 : 0;
+  },
+  scale: (x, y) => box(x, y, .05, .66, .29, .95) || box(x, y, .38, .38, .62, .95) ? 1 : box(x, y, .71, .05, .95, .95) ? 2 : 0,
+  bomb: (x, y) => {
+    const d = near(x, y, .43, .6), a = Math.atan2(y - .15, x - .84);
+    if (near(x, y, .84, .15) < .075 + .065 * Math.cos(a * 6)) return 2;
+    if (Math.abs(near(x, y, .76, .3) - .14) < .025 && y < .3 && x < .76) return 1;
+    if (d < .36) return Math.abs(near(x, y, .43, .6) - .24) < .035 && x < .4 && y < .56 ? 0 : 1;
+    return Math.abs((x - .66) + (y - .34)) < .07 && d < .43 && x > .6 ? 1 : 0;
+  },
+  five: (x, y) => {
+    if (box(x, y, .4, .02, .6, .12)) return 1;
+    const d = near(x, y, .5, .56), a = Math.atan2(x - .5, .56 - y);
+    if (Math.abs(d - .39) < .045) return 1;
+    return d < .29 && a > -.1 && a < 2.1 ? 2 : 0;
+  },
+};
+const Bomb = ({ cls }) => html`<${Dots} n=${33} f=${shapes.bomb} cls=${cls}/>`;
+
+/** Kula dyskotekowa z kropek, powoli się obraca. */
+function HomeArt() {
+  const ref = useRef(null);
+  useEffect(() => {
+    const cv = ref.current, ctx = cv.getContext('2d'), N = 460;
+    const dots = Array.from({ length: N }, (_, i) => {
+      const y = 1 - 2 * (i + .5) / N, r = Math.sqrt(1 - y * y), a = i * 2.39996;
+      return { y, r, a, hot: i * 7 % 17 < 2, t: i * 1.7 };
+    });
+    const w = cv.width = 600, h = cv.height = 648, R = 262, cy = h - R - 14;
+    const paint = ms => {
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#8a8a8a';
+      for (let y = 6; y < cy - R - 6; y += 13) { ctx.beginPath(); ctx.arc(w / 2, y, 3, 0, 7); ctx.fill(); }
+      for (const d of dots) {
+        const a = d.a + ms / 6000, z = Math.cos(a) * d.r, shine = Math.max(0, Math.sin(ms / 700 + d.t)) ** 12;
+        ctx.globalAlpha = Math.min(1, .16 + .62 * (z + 1) / 2 + shine * .5);
+        ctx.fillStyle = d.hot ? '#f2b25c' : '#fff';
+        ctx.beginPath(); ctx.arc(w / 2 + Math.sin(a) * d.r * R, cy + d.y * R, 2 + 2.6 * (z + 1) / 2 + shine * 2.5, 0, 7); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    };
+    paint(0);
+    if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+    let raf, last = 0;
+    const loop = ms => { if (ms - last > 32) { last = ms; paint(ms); } raf = requestAnimationFrame(loop); };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return html`<canvas class="home-art" ref=${ref} aria-hidden="true"/>`;
 }
 
 // --- drobne części ---
@@ -138,8 +192,8 @@ function Lobby({ s, act, host }) {
     <section class="stack"><h3>W pokoju: ${n}</h3>
       <ul class="people">${s.players.map(p => html`<li key=${p.id} class=${p.online ? '' : 'off'}>${p.name}${p.id === s.host ? ' (prowadzi)' : ''}</li>`)}</ul></section>
     ${host ? html`<section class="stack"><h2>W co gramy?</h2>
-      <div class="games">${Object.entries(GAMES).map(([id, g]) => html`<button key=${id} disabled=${n < g.min} style=${`--c:var(--${id})`} onClick=${() => act('start', { game: id })}>
-        ${icon[id]}<span>${g.name}<small>${n < g.min ? `Potrzeba ${g.min} osób` : g.desc}</small></span></button>`)}</div></section>
+      <div class="games">${Object.entries(GAMES).map(([id, g]) => html`<button key=${id} disabled=${n < g.min} onClick=${() => act('start', { game: id })}>
+        <${Dots} f=${shapes[id]}/><span>${g.name}<small>${n < g.min ? `Potrzeba ${g.min} osób` : g.desc}</small></span></button>`)}</div></section>
       <section class="card stack"><h3>Ustawienia</h3>
         ${s.aiEnabled ? html`<${Theme} s=${s} act=${act}/>` : html`<p><b>AI jest wyłączone.</b> Hasła i pytania będą z krótkiej listy zapasowej. Żeby je włączyć, wpisz darmowy klucz w pliku ai.properties i uruchom serwer ponownie.</p>`}
         <label class="check" for="knows"><input type="checkbox" id="knows" checked=${s.impostorKnows} onChange=${e => act('options', { impostorKnows: e.target.checked })}/>Impostor wie, że nim jest</label></section>`
