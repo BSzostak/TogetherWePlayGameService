@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
@@ -30,6 +31,7 @@ public class Room {
     private final CardGenerator generator;
     private final ScheduledExecutorService scheduler;
     private final Consumer<Room> broadcaster;
+    private final BiConsumer<Player, Map<String, ?>> sender;
     private final Map<GameKind, Deck> decks = new EnumMap<>(GameKind.class);
 
     private String hostId;
@@ -39,11 +41,13 @@ public class Room {
     private int noticeId;
     long lastActive = System.currentTimeMillis();
 
-    Room(String code, CardGenerator generator, ScheduledExecutorService scheduler, Consumer<Room> broadcaster) {
+    Room(String code, CardGenerator generator, ScheduledExecutorService scheduler, Consumer<Room> broadcaster,
+         BiConsumer<Player, Map<String, ?>> sender) {
         this.code = code;
         this.generator = generator;
         this.scheduler = scheduler;
         this.broadcaster = broadcaster;
+        this.sender = sender;
     }
 
     // --- gracze ---
@@ -172,6 +176,15 @@ public class Room {
             task.run();
             broadcaster.accept(this);
         }
+    }
+
+    boolean quiet(String action) {
+        return game != null && game.quiet(action);
+    }
+
+    /** Osobna wiadomość do jednego gracza, poza zwykłym stanem. */
+    public void sendTo(Player p, Map<String, ?> message) {
+        sender.accept(p, message);
     }
 
     public boolean isCurrent(Game g) {

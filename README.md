@@ -1,6 +1,6 @@
 # Domówka
 
-Gry imprezowe na telefony: pokoje z kodem i QR, wspólna punktacja, cztery gry. Hasła i pytania wymyśla w trakcie gry model AI.
+Gry imprezowe na telefony: pokoje z kodem i QR, wspólna punktacja, sześć gier. Hasła i pytania wymyśla w trakcie gry model AI.
 
 ## Uruchomienie na imprezę
 
@@ -20,7 +20,7 @@ Telefony nie mogą się połączyć? Najczęściej winna jest zapora, sieć Wi-F
 2. Otwórz https://render.com/deploy?repo=https://github.com/BSzostak/TogetherWePlayGameService i zaloguj się.
 3. W polu `AI_KEY` wklej klucz Groq (sam klucz wpisuj tylko tam, nigdy do repozytorium) i zatwierdź. Po zbudowaniu dostaniesz adres `https://….onrender.com`.
 
-Darmowy serwer zasypia po 15 minutach bez ruchu, a pokoje i punkty wtedy znikają. Budzi się przy wejściu na stronę, co trwa minutę lub dłużej. W czasie imprezy wystarczy, że jeden ekran ma otwartą grę i nie wygasa (np. laptop). Render może też czasem sam zrestartować darmowy serwer. Każda zmiana wypchnięta na `main` uruchamia program od nowa, więc nie rób tego w trakcie gry.
+Darmowy serwer zasypia po 15 minutach bez ruchu, a pokoje i punkty wtedy znikają. Budzi się przy wejściu na stronę, co trwa minutę lub dłużej. W czasie imprezy wystarczy, że jeden ekran ma otwartą grę i nie wygasa (np. laptop). Render może też czasem sam zrestartować darmowy serwer. Nową wersję z GitHuba wdraża przycisk Manual Deploy, Deploy latest commit. Uruchamia program od nowa, więc nie rób tego w trakcie gry.
 
 ## Zasady
 
@@ -28,10 +28,12 @@ Darmowy serwer zasypia po 15 minutach bez ruchu, a pokoje i punkty wtedy znikaj�
 - **Impostor** (od 3): jedna osoba ma inne hasło. Głosowanie co rundę, aż do złapania. Punkt za trafny głos w ostatniej rundzie, a impostor dostaje punkt za każdą przetrwaną. Następnego impostora losujemy, częściej spośród osób, które były nim najrzadziej. Jawna kolejka by go zdradzała.
 - **Kto to napisał?** (od 3): wszyscy anonimowo odpowiadają na pytanie, potem zgadują autora każdej odpowiedzi. Punkt za trafienie, 2 punkty dla autora, którego nikt nie odgadł.
 - **5 sekund** (od 3): jedna osoba czyta kategorię i włącza czas, druga wymienia 3 rzeczy, reszta głosuje. Remis zalicza.
+- **Kalambury rysunkowe** (od 2): jedna osoba rysuje przez półtorej minuty, reszta wpisuje odpowiedzi. Kto pierwszy odgadnie, dostaje punkt, a drugi dostaje rysujący.
+- **Mniej więcej** (od 2): obiekty tworzą rząd od najmniejszego do największego. Każdy wstawia nowy obiekt w wybrane miejsce, punkt za dobre.
 
 ## AI
 
-Program prosi o 20 kart naraz i dorabia kolejne w tle. Gdy model nie odpowiada albo skończy się limit, przez minutę używa listy zapasowej (`src/main/resources/zapas`) i próbuje ponownie. Każdy dostawca z API zgodnym z OpenAI zadziała, przykłady dla Mistrala i lokalnej Ollamy są w `ai.properties.przyklad`.
+Program prosi o porcję kart naraz i dorabia kolejne w tle. Gdy model nie odpowiada albo skończy się limit, przez minutę używa listy zapasowej (`src/main/resources/zapas`) i próbuje ponownie. Każdy dostawca z API zgodnym z OpenAI zadziała, przykłady dla Mistrala i lokalnej Ollamy są w `ai.properties.przyklad`.
 
 ## Dla programisty
 

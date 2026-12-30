@@ -1,0 +1,7 @@
+Ile waży dorosły osobnik|kg|mysz domowa=0.02;wiewiórka=0.3;kot domowy=4.5;owczarek niemiecki=35;goryl=160;koń=500;hipopotam=1500;słoń afrykański=6000;płetwal błękitny=150000
+Jaką ma wysokość|m|bramka piłkarska=2.44;żyrafa=5;Statua Wolności z cokołem=93;Pałac Kultury i Nauki=237;Wieża Eiffla=330;Burdż Chalifa=828;Śnieżka=1603;Rysy, polski wierzchołek=2499;Mount Everest=8849
+Jak szybko się porusza|km/h|ślimak=0.05;rowerzysta amator=20;Usain Bolt w rekordowym biegu=44;gepard=110;Pendolino w Polsce=200;sokół wędrowny w locie nurkowym=320;samolot pasażerski=900;dźwięk w powietrzu=1235;Ziemia wokół Słońca=107000
+Jaką ma długość lub odległość|km|maraton=42.195;Warszawa–Kraków w linii prostej=252;Odra=854;Wisła=1047;Ren=1230;Dunaj=2850;Nil=6650;równik=40075;droga na Księżyc=384400
+Ile to trwa|min|mycie zębów według dentysty=2;gotowanie jajka na twardo=10;lekcja w szkole=45;mecz piłki nożnej bez przerwy=90;film „Titanic”=194;lot z Warszawy do Nowego Jorku=570;doba=1440;tydzień=10080
+Ile to ma kalorii w 100 g|kcal|ogórek=15;jabłko=52;ziemniaki gotowane=87;pierś z kurczaka=165;chleb=250;czekolada mleczna=535;masło=740;olej=884
+Ile ma mieszkańców|mln|Islandia=0.39;Warszawa=1.86;Czechy=10.9;Australia=27;Polska=37.5;Niemcy=84;Japonia=123;USA=340;Indie=1450

@@ -84,7 +84,9 @@ class RoomSocketHandler extends TextWebSocketHandler {
             for (int i = 0; i < 4; i++) sb.append(ALPHABET.charAt(random.nextInt(ALPHABET.length())));
             code = sb.toString();
         } while (rooms.containsKey(code));
-        Room r = new Room(code, generator, scheduler, this::broadcast);
+        Room r = new Room(code, generator, scheduler, this::broadcast, (p, m) -> {
+            if (p.session != null) send(p.session, m);
+        });
         rooms.put(code, r);
         return r;
     }
@@ -146,7 +148,9 @@ class RoomSocketHandler extends TextWebSocketHandler {
         synchronized (seat.room) {
             if (!seat.room.players.contains(seat.player)) return;
             seat.player.lastSeen = System.currentTimeMillis();
-            Player removed = seat.room.act(seat.player, m.path("a").asString(""), m);
+            String action = m.path("a").asString("");
+            Player removed = seat.room.act(seat.player, action, m);
+            if (seat.room.quiet(action)) return;
             if (removed != null && removed.session != null) {
                 WebSocketSession s = removed.session;
                 removed.session = null;

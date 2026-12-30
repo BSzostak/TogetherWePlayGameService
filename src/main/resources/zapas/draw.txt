@@ -1,0 +1,36 @@
+bałwan|zima
+parasol|rzecz
+wiatrak|budowla
+wędkarz|człowiek
+kot na dachu|zwierzę
+hulajnoga|pojazd
+latarnia morska|budowla
+żyrafa|zwierzę
+kowboj|człowiek
+hamak|odpoczynek
+pizza|jedzenie
+szkielet|ciało
+wulkan|przyroda
+krokodyl|zwierzę
+namiot|wakacje
+gitara|instrument
+czajnik|kuchnia
+pirat|postać
+helikopter|pojazd
+jeż|zwierzę
+prysznic|łazienka
+fajerwerki|sylwester
+duch|postać
+rower|pojazd
+kaktus|roślina
+drabina|narzędzie
+nietoperz|zwierzę
+huśtawka|plac zabaw
+syrenka|postać
+karuzela|rozrywka
+łóżko piętrowe|mebel
+tort urodzinowy|jedzenie
+ośmiornica|zwierzę
+stolik kawowy|mebel
+narciarz|sport
+zamek z piasku|wakacje

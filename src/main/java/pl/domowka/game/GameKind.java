@@ -31,15 +31,41 @@ public enum GameKind {
             Pole a: dokończenie zdania „Wymień 3…”, bez słów „wymień” i „3”, zaczęte małą literą, do 70 znaków. \
             Forma ma pasować po liczbie 3, np. „rzeczy, których nie mówi się teściowej”, „polskie rzeki”, \
             „powody, żeby wcześniej wyjść z imprezy”. \
-            Wymieszaj proste i absurdalne. Pole b zostaw puste.""");
+            Wymieszaj proste i absurdalne. Pole b zostaw puste."""),
+    DRAW("draw", 2, true, DrawGame::new, """
+            Gra „Kalambury rysunkowe”: jedna osoba rysuje hasło palcem na telefonie, a reszta wpisuje, co to jest. \
+            Pole a: hasło, 1–2 słowa w mianowniku, konkretna rzecz, zwierzę, postać, miejsce albo prosta czynność, \
+            którą da się narysować w minutę bez liter i cyfr (np. „bałwan”, „kot na dachu”, „wędkarz”). \
+            Bez pojęć abstrakcyjnych i nazwisk. Pole b: krótka kategoria. Wymieszaj łatwe i trudniejsze."""),
+    SCALE("scale", 2, true, 4, 2, """
+            {"karty":[{"a":"...","b":"...","obiekty":[{"n":"...","w":1.5}]}]}.""", ScaleGame::new, """
+            Gra „Mniej więcej”: gracze układają obiekty od najmniejszej do największej wartości jednej cechy. \
+            Karta to jedna seria. Pole a: cecha, krótko (np. „Ile waży”, „Najwyższa prędkość”, „Jak długo żyje”). \
+            Pole b: jednostka (np. „kg”, „km/h”, „lat”), jedna dla całej serii. Pole obiekty: dokładnie 9 obiektów, \
+            n to nazwa po polsku, w to wartość jako sama liczba w tej jednostce. Wartości mają być prawdziwe i dobrze Ci znane; \
+            gdy nie masz pewności, wybierz inny obiekt. Muszą wyraźnie się różnić, o co najmniej 20%. \
+            Mieszaj obiekty oczywiste z zaskakującymi. Nie używaj dat ani lat powstania. Każda karta ma inną cechę.""");
 
     public final String id;
     public final int minPlayers;
     public final boolean twoFields;
+    /** Ile kart naraz zamawiamy u AI i przy ilu zostałych zamawiamy kolejne. */
+    public final int batch;
+    public final int refillBelow;
+    public final String jsonFormat;
     public final String aiInstructions;
     private final Function<Room, Game> factory;
 
     GameKind(String id, int minPlayers, boolean twoFields, Function<Room, Game> factory, String aiInstructions) {
+        this(id, minPlayers, twoFields, 20, 6, """
+                {"karty":[{"a":"...","b":"..."}]}.""", factory, aiInstructions);
+    }
+
+    GameKind(String id, int minPlayers, boolean twoFields, int batch, int refillBelow, String jsonFormat,
+             Function<Room, Game> factory, String aiInstructions) {
+        this.batch = batch;
+        this.refillBelow = refillBelow;
+        this.jsonFormat = jsonFormat;
         this.id = id;
         this.minPlayers = minPlayers;
         this.twoFields = twoFields;

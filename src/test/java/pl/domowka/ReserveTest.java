@@ -36,7 +36,7 @@ class ReserveTest {
         PartyTest helper = new PartyTest();
         helper.port = port;
         List<PartyTest.Phone> all = helper.party(3);
-        for (String game : List.of("guess", "impostor", "author", "five")) {
+        for (String game : List.of("guess", "impostor", "author", "five", "draw", "scale")) {
             all.get(0).act("start", "game", game);
             for (PartyTest.Phone p : all) p.await(x -> x.state.path("game").asString("").equals(game));
             helper.settle(all, g -> true);

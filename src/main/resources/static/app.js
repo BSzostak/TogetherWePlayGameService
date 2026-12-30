@@ -1,10 +1,13 @@
 import { html, render, useState, useEffect, useRef } from './vendor/preact-htm.js';
 import { connect, send, seat } from './net.js';
+import { Pad, drawing } from './pad.js';
 
 const GAMES = {
   guess: { name: 'Zgadnij, czym jestem', min: 2, t: '#fff', desc: 'Jedna osoba opowiada, reszta pisze odpowiedzi' },
   impostor: { name: 'Impostor', min: 3, t: '#fff', desc: 'Ktoś ma inne hasło. Kto?' },
   author: { name: 'Kto to napisał?', min: 3, t: '#1b1712', desc: 'Anonimowe odpowiedzi, zgadujecie autorów' },
+  draw: { name: 'Kalambury rysunkowe', min: 2, t: '#fff', desc: 'Jedna osoba rysuje, reszta pisze, co to jest' },
+  scale: { name: 'Mniej więcej', min: 2, t: '#fff', desc: 'Większe czy mniejsze? Ustawcie obiekty w rzędzie' },
   five: { name: '5 sekund', min: 3, t: '#1b1712', desc: 'Trzy rzeczy z kategorii, zanim minie czas' },
 };
 
@@ -13,6 +16,8 @@ const icon = {
   guess: html`<svg viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="25" fill="#ffcb2e"/><path d="M17 20a9 9 0 1 1 13 8c-3 1.6-4 3-4 6" fill="none" stroke="#1b1712" stroke-width="6" stroke-linecap="round"/><circle cx="26" cy="42" r="3.6" fill="#1b1712"/></svg>`,
   impostor: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M2 15c9 2 16 2 24-1 8 3 15 3 24 1 0 15-5 25-14 25-5 0-7-5-10-5s-5 5-10 5C7 40 2 30 2 15z" fill="#1b1712"/><path d="M9 23c5-2 9-1 12 3-4 3-9 3-12-3zM43 23c-5-2-9-1-12 3 4 3 9 3 12-3z" fill="#fff"/></svg>`,
   author: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M4 48l4-14L36 6l10 10-28 28z" fill="#1b1712"/><path d="M36 6l4-4 10 10-4 4z" fill="#d22b22"/><path d="M4 48l2-7 5 5z" fill="#fff"/></svg>`,
+  draw: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M4 6h44v32H4z" fill="#fff"/><path d="M10 30c5-16 10-16 12-6s7 6 9-3 6-8 10-6" fill="none" stroke="#d22b22" stroke-width="5" stroke-linecap="round"/><path d="M14 38h6l-4 12h-6zM32 38h6l4 12h-6z" fill="#ffcb2e"/></svg>`,
+  scale: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M3 38h10v11H3zM21 25h10v24H21zM39 4h10v45H39z" fill="#ffcb2e"/></svg>`,
   five: html`<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M21 1h10v7H21z" fill="#1b1712"/><circle cx="26" cy="29" r="22" fill="#1b1712"/><circle cx="26" cy="29" r="16" fill="#fff"/><path d="M26 29V13a16 16 0 0 1 14 24z" fill="#d22b22"/></svg>`,
 };
 
@@ -70,7 +75,7 @@ function Home({ online, error }) {
   const ready = online && name.trim() && (!joining || code.length === 4);
   return html`<main>
     <${HomeArt}/>
-    <div class="center"><h1>Domówka</h1><p>Cztery gry na imprezę. Każdy gra na swoim telefonie.</p></div>
+    <div class="center"><h1>Domówka</h1><p>Sześć gier na imprezę. Każdy gra na swoim telefonie.</p></div>
     <form class="stack" onSubmit=${go}>
       <label for="name">Twoje imię<input type="text" id="name" maxlength="16" autocomplete="given-name" value=${name} onInput=${e => setName(e.target.value)}/></label>
       ${joining && html`<label for="code">Kod pokoju<input type="text" id="code" class="code-input" maxlength="4" autocomplete="off" autocapitalize="characters" value=${code}
@@ -237,7 +242,75 @@ function Five({ s, g, act, host, who }) {
     ${host && html`<${Confirm} key=${g.turn} question="Pominąć tę osobę?" onYes=${() => act('skip')}>Pomiń kolejkę<//>`}`;
 }
 
-const VIEWS = { guess: Guess, impostor: Impostor, author: Author, five: Five };
+// --- Kalambury rysunkowe ---
+function Countdown({ ms }) {
+  const end = useRef(performance.now() + ms);
+  const [left, setLeft] = useState(ms);
+  useEffect(() => {
+    let last = 99;
+    const t = setInterval(() => {
+      const l = Math.max(0, end.current - performance.now()), sec = Math.ceil(l / 1000);
+      setLeft(l);
+      if (sec < last && sec <= 5 && sec > 0) beep(660, 60);
+      last = sec;
+    }, 200);
+    return () => clearInterval(t);
+  }, []);
+  const sec = Math.ceil(left / 1000);
+  return html`<b class="time" role="timer">${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}</b>`;
+}
+
+function Draw({ s, g, act, host, who }) {
+  const draws = g.drawer === s.me;
+  const answers = g.answers.slice().reverse();
+  if (g.phase === 'draw') return html`
+    <div class="row"><div>${draws ? html`<p class="small">Rysujesz</p><h2>${g.word}</h2>` : html`<p class="small">Rysuje ${who(g.drawer)}. Kategoria: ${g.category}</p><h2>Co to jest?</h2>`}</div><div class="fit"><${Countdown} key=${g.turn} ms=${g.msLeft}/></div></div>
+    <${Pad} key=${g.turn} turn=${g.turn} rev=${g.rev} draws=${draws} act=${act}/>
+    ${!draws && html`<${SendBox} key=${g.turn} id="answer" label="Twoja odpowiedź" button="Wyślij" max="60" onSend=${text => act('answer', { text })}/>`}
+    ${draws ? html`<p>Bez liter i cyfr. Dobrą odpowiedź gra rozpozna sama, a bliską możesz zaliczyć.</p>
+      ${answers.length > 0 && html`<ul class="answers">${answers.map(a => html`<li key=${a.id}><div><b>${a.text}</b>${a.name}</div><button onClick=${() => act('award', { id: a.id })}>Punkt</button></li>`)}</ul>`}`
+      : answers.length > 0 && html`<ul class="sent" aria-label="Błędne odpowiedzi">${answers.map(a => html`<li key=${a.id}>${a.name}: ${a.text}</li>`)}</ul>`}
+    ${(draws || host) && html`<${Confirm} key=${'s' + g.turn} question="Na pewno?" onYes=${() => act('skip')}>${draws ? 'Poddaję się' : 'Pomiń kolejkę'}<//>`}`;
+  return html`
+    ${g.last && html`<p class="banner">${g.last.winner ? html`<b>${g.last.winner}</b> zgaduje: <b>${g.last.word}</b>. Po punkcie dla ${g.last.winner} i ${g.last.drawer}.` : html`Nikt nie zgadł. To było: <b>${g.last.word}</b>.`}</p>`}
+    <h1>${draws ? 'Rysujesz Ty!' : `Rysuje ${who(g.drawer)}`}</h1>
+    ${draws ? (g.loading ? html`<div class="card"><${Waiting}>AI wymyśla hasło…<//></div>` : html`
+      <div class="word"><span>${g.category}</span><strong>${g.word}</strong></div>
+      <p>Zasłoń ekran. Po starcie masz półtorej minuty.</p>
+      <button class="main" onClick=${() => act('go')}>Zaczynam rysować</button><button onClick=${() => act('swap')}>Inne hasło</button>`)
+      : html`<div class="card waiting"><p>Zaraz zobaczysz rysunek na swoim telefonie. Kto pierwszy odgadnie, dostaje punkt.</p></div>`}
+    ${!draws && host && html`<${Confirm} key=${'s' + g.turn} question="Pominąć tę osobę?" onYes=${() => act('skip')}>Pomiń kolejkę<//>`}`;
+}
+
+// --- Mniej więcej ---
+const number = n => new Intl.NumberFormat('pl-PL', { maximumFractionDigits: n < 1 ? 3 : n < 100 ? 1 : 0 }).format(n);
+
+function Scale({ s, g, act, host, who }) {
+  if (g.loading) return html`<h1>Mniej więcej</h1><${Waiting}>AI wymyśla obiekty do porównania…<//>`;
+  const revealed = g.phase === 'reveal';
+  const missing = s.players.filter(p => !g.done.includes(p.id));
+  const slot = i => {
+    const label = i === 0 ? 'Mniej niż wszystko' : i === g.line.length ? 'Więcej niż wszystko' : 'Między nimi';
+    return html`<li key=${'s' + i}><button class="slot" aria-pressed=${g.mine === i} onClick=${() => act('place', { slot: i })}>${g.mine === i ? g.object : label}</button></li>`;
+  };
+  const rows = [];
+  g.line.forEach((o, i) => {
+    if (!revealed) rows.push(slot(i));
+    rows.push(html`<li key=${o.name} class=${'thing' + (revealed && i === g.slot ? ' new' : '')}><span>${o.name}</span><b>${number(o.value)} ${g.unit}</b></li>`);
+  });
+  if (!revealed) rows.push(slot(g.line.length));
+  return html`
+    <div><p>${g.trait}? Ustawcie od najmniejszej wartości.</p><h1>${g.object}</h1></div>
+    ${revealed && html`<p class="banner"><b>${g.ok ? 'Masz to! +1' : 'Tym razem nie.'}</b> ${g.right.length ? `Dobrze: ${g.right.join(', ')}.` : 'Nikt nie trafił.'}</p>`}
+    ${revealed && host && html`<button class="main" onClick=${() => act('next')}>Następny obiekt</button>`}
+    ${revealed && !host && html`<p>${who(s.host)} przechodzi dalej.</p>`}
+    <ol class="line">${rows}</ol>
+    ${!revealed && html`<p>Wstaw obiekt w dobre miejsce. ${missing.length ? `Czekamy na: ${missing.map(p => p.name).join(', ')}.` : ''}</p>`}
+    ${host && html`<div class="row wrap">${!revealed && html`<${Confirm} key=${'c' + g.turn} question="Pokazać wynik?" onYes=${() => act('close')}>Nie czekaj na resztę<//>`}<${Confirm} key=${'n' + g.turn} question="Na pewno?" onYes=${() => act('newSeries')}>Inny temat<//></div>`}
+    ${g.fromAi && html`<p class="small">Liczby podaje AI, więc mogą być przybliżone.</p>`}`;
+}
+
+const VIEWS = { guess: Guess, impostor: Impostor, author: Author, five: Five, draw: Draw, scale: Scale };
 
 // --- wyniki i gracze ---
 function Scores({ s, act, host, close }) {
@@ -271,7 +344,8 @@ function App() {
   useEffect(() => connect({
     status: setOnline,
     message: m => {
-      if (m.t === 'state') {
+      if (m.t === 'draw') drawing.receive(m);
+      else if (m.t === 'state') {
         if (notice.current !== null && m.noticeId > notice.current) setToast(m.notice);
         notice.current = m.noticeId;
         setRestoring(false); setError(''); setS(m);
@@ -288,7 +362,7 @@ function App() {
     document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--bg').trim();
     scrollTo(0, 0);
   }, [game, s?.g?.phase]);
-  const myTurn = s?.g && (s.g.teller === s.me || s.g.active === s.me);
+  const myTurn = s?.g && (s.g.teller === s.me || s.g.active === s.me || s.g.drawer === s.me);
   useEffect(() => { if (myTurn) buzz(150); }, [myTurn]);
   // Blokada wygaszania działa tylko przez https; w sieci domowej telefon po prostu wróci do gry po odblokowaniu.
   useEffect(() => {

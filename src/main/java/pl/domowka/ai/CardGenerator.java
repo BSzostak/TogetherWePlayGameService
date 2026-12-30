@@ -21,12 +21,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 /** Prosi model językowy o porcję haseł lub pytań. Działa z każdym API zgodnym z OpenAI (/chat/completions). */
 @Component
 public class CardGenerator {
     private static final Logger log = LoggerFactory.getLogger(CardGenerator.class);
-    private static final int BATCH = 20;
+    /** Formy zdradzające płeć („dostałeś”, „chciałabyś”, „łaś”). Model bywa głuchy na prośbę, żeby ich nie używać. */
+    private static final Pattern GENDERED = Pattern.compile("(łeś|łaś|łbyś|łabyś)(?!\\p{L})");
     private static final long PAUSE_AFTER_FAILURE_MS = 60_000;
 
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
@@ -67,7 +69,7 @@ public class CardGenerator {
         if (!reasoningEffort.isEmpty()) body.put("reasoning_effort", reasoningEffort);
         body.put("response_format", Map.of("type", "json_object"));
         body.put("messages", List.of(
-                Map.of("role", "system", "content", SYSTEM),
+                Map.of("role", "system", "content", SYSTEM + kind.jsonFormat),
                 Map.of("role", "user", "content", prompt(kind, theme, avoid))));
         HttpRequest request = HttpRequest.newBuilder(URI.create(url + "/chat/completions"))
                 .timeout(Duration.ofSeconds(timeoutSeconds))
@@ -100,7 +102,15 @@ public class CardGenerator {
             String a = Room.clean(n.path("a").asString(""), 160);
             String b = Room.clean(n.path("b").asString(""), 60);
             if (a.isEmpty() || kind.twoFields && (b.isEmpty() || a.equalsIgnoreCase(b))) continue;
-            cards.add(new Card(a, b, true));
+            if (kind == GameKind.AUTHOR && GENDERED.matcher(a).find()) continue;
+            List<Card.Item> items = new ArrayList<>();
+            for (JsonNode o : n.path("obiekty")) {
+                String name = Room.clean(o.path("n").asString(""), 50);
+                double value = o.path("w").asDouble(0);
+                if (!name.isEmpty() && value > 0) items.add(new Card.Item(name, value));
+            }
+            if (kind == GameKind.SCALE && items.size() < 5) continue;
+            cards.add(new Card(a, b, true, List.copyOf(items)));
         }
         return cards;
     }
@@ -111,7 +121,7 @@ public class CardGenerator {
             korzystasz z polskich realiów, popkultury i codzienności. Bez wulgaryzmów, polityki, religii, \
             chorób i treści, które mogłyby kogoś z obecnych upokorzyć. \
             Zanim odpowiesz, sprawdź odmianę i składnię każdej karty, a dziwne lub niezręczne zastąp innymi. \
-            Odpowiadasz wyłącznie obiektem JSON: {"karty":[{"a":"...","b":"..."}]}.""";
+            Podane przykłady to tylko wzór, nie używaj ich jako kart. Odpowiadasz wyłącznie obiektem JSON: """;
 
     private static final List<String> FLAVOURS = List.of("jedzenie i picie", "zwierzęta", "filmy i seriale",
             "dom i sprzęty", "podróże i wakacje", "praca i biuro", "szkoła", "muzyka i taniec", "sport", "zawody",
@@ -121,7 +131,7 @@ public class CardGenerator {
     private static String prompt(GameKind kind, String theme, List<String> avoid) {
         List<String> flavours = new ArrayList<>(FLAVOURS);
         Collections.shuffle(flavours);
-        StringBuilder sb = new StringBuilder("Przygotuj ").append(BATCH).append(" kart. ").append(kind.aiInstructions)
+        StringBuilder sb = new StringBuilder("Przygotuj ").append(kind.batch).append(" kart. ").append(kind.aiInstructions)
                 .append("\nKażda karta ma być o czymś innym. W tej porcji sięgnij między innymi po: ")
                 .append(String.join(", ", flavours.subList(0, 5))).append('.');
         if (!theme.isEmpty())

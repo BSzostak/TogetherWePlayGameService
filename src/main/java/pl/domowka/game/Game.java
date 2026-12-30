@@ -68,6 +68,11 @@ public abstract class Game {
         });
     }
 
+    /** Zwraca true dla akcji, po których nie trzeba rozsyłać całego stanu (np. kolejny kawałek kreski). */
+    public boolean quiet(String action) {
+        return false;
+    }
+
     protected void requireHost(Player p) {
         if (!room.isHost(p)) throw new UserError("To może zrobić tylko osoba prowadząca.");
     }

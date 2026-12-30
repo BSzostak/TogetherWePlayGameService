@@ -41,10 +41,14 @@ class PartyTest {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v1/chat/completions", ex -> {
             PROMPTS.add(new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
-            List<Map<String, String>> cards = new ArrayList<>();
-            for (int i = 0; i < 20; i++) {
+            List<Map<String, Object>> cards = new ArrayList<>();
+            boolean scale = PROMPTS.get(PROMPTS.size() - 1).contains("„Mniej więcej”");
+            for (int i = 0; i < (scale ? 4 : 20); i++) {
                 int n = SERIAL.incrementAndGet();
-                cards.add(Map.of("a", "ai-słowo-" + n, "b", "ai-inne-" + n));
+                if (scale) cards.add(Map.of("a", "cecha", "b", "kg", "obiekty", List.of(
+                        Map.of("n", "x" + n, "w", 1), Map.of("n", "y" + n, "w", 10), Map.of("n", "za blisko" + n, "w", 10.2),
+                        Map.of("n", "z" + n, "w", 0.5), Map.of("n", "v" + n, "w", 700))));
+                else cards.add(Map.of("a", i == 0 && PROMPTS.get(PROMPTS.size() - 1).contains("Kto to napisał") ? "Co dostałeś " + n : "ai-słowo-" + n, "b", "ai-inne-" + n));
             }
             String content = JSON.writeValueAsString(Map.of("karty", cards));
             byte[] body = JSON.writeValueAsBytes(Map.of("choices", List.of(Map.of("message", Map.of("content", content)))));
@@ -61,6 +65,7 @@ class PartyTest {
         final WebSocket ws;
         final StringBuilder buffer = new StringBuilder();
         JsonNode state, seat, error, gone;
+        final List<JsonNode> drawn = new ArrayList<>();
 
         Phone() {
             ws = HttpClient.newHttpClient().newWebSocketBuilder().buildAsync(URI.create("ws://localhost:" + port + "/ws"), this).join();
@@ -78,6 +83,7 @@ class PartyTest {
                         case "joined" -> seat = m;
                         case "error" -> error = m;
                         case "gone" -> gone = m;
+                        case "draw" -> drawn.add(m);
                         default -> { }
                     }
                     notifyAll();
@@ -215,6 +221,8 @@ class PartyTest {
         List<Phone> all = party(3);
         all.get(0).act("start", "game", "author");
         settle(all, g -> g.path("phase").asString("").equals("write"));
+        // Pytania z formami zdradzającymi płeć odpadają.
+        assertThat(all.get(0).g().path("question").asString("")).startsWith("ai-słowo-");
         for (Phone p : all) p.act("write", "text", "odpowiedź " + p.id());
         for (int n = 1; n <= 3; n++) {
             int number = n;
@@ -255,6 +263,66 @@ class PartyTest {
         settle(all, g -> g.path("phase").asString("").equals("read"));
         assertThat(active.score()).isEqualTo(1);
         assertThat(all.get(0).g().path("active").asString("")).isEqualTo(reader.id());
+    }
+
+    @Test
+    void drawingGame() {
+        List<Phone> all = party(3);
+        all.get(0).act("start", "game", "draw");
+        settle(all, g -> g.path("phase").asString("").equals("ready"));
+        Phone drawer = by(all, all.get(0).g().path("drawer").asString(""));
+        List<Phone> rest = all.stream().filter(p -> p != drawer).toList();
+        String word = drawer.g().path("word").asString("");
+        drawer.act("go");
+        settle(all, g -> g.path("phase").asString("").equals("draw"));
+        rest.forEach(p -> assertThat(p.g().has("word")).isFalse());
+
+        drawer.act("draw", "n", true, "c", 1, "w", 10, "p", List.of(1, 2, 5000, -4));
+        drawer.act("draw", "n", false, "p", List.of(7, 8));
+        rest.get(1).act("draw", "n", true, "p", List.of(1, 1));
+        rest.get(0).await(p -> p.drawn.size() == 2);
+        assertThat(rest.get(0).drawn.get(0).path("p").toString()).isEqualTo("[1,2,1000,0]");
+        rest.get(0).act("sync");
+        rest.get(0).await(p -> p.drawn.size() == 3);
+        assertThat(rest.get(0).drawn.get(2).path("strokes").toString()).contains("[1,2,1000,0,7,8]");
+        assertThat(rest.get(0).drawn.get(2).path("rev").asInt()).isEqualTo(2);
+
+        rest.get(0).act("answer", "text", "coś innego");
+        rest.get(1).await(p -> p.g().path("answers").size() == 1);
+        rest.get(1).act("answer", "text", word.toUpperCase());
+        settle(all, g -> g.path("phase").asString("").equals("ready"));
+        assertThat(rest.get(1).score()).isEqualTo(1);
+        assertThat(drawer.score()).isEqualTo(1);
+        assertThat(rest.get(0).score()).isZero();
+    }
+
+    @Test
+    void scaleGame() {
+        List<Phone> all = party(2);
+        Phone host = all.get(0), guest = all.get(1);
+        host.act("start", "game", "scale");
+        settle(all, g -> g.path("phase").asString("").equals("place"));
+        String first = host.g().path("line").path(0).path("name").asString("");
+        for (int n = 2; ; n++) {
+            assertThat(host.g().has("slot")).isFalse();
+            host.act("place", "slot", 0);
+            guest.act("place", "slot", n - 1);
+            settle(all, g -> g.path("phase").asString("").equals("reveal"));
+            JsonNode line = host.g().path("line");
+            assertThat(line.size()).isEqualTo(n);
+            for (int i = 1; i < n; i++)
+                assertThat(line.path(i).path("value").asDouble()).isGreaterThan(1.1 * line.path(i - 1).path("value").asDouble() - 1e-9);
+            int slot = host.g().path("slot").asInt();
+            assertThat(host.g().path("ok").asBoolean()).isEqualTo(slot == 0);
+            assertThat(guest.g().path("ok").asBoolean()).isEqualTo(slot == n - 1);
+            host.act("next");
+            settle(all, g -> g.path("phase").asString("").equals("place"));
+            if (host.g().path("line").size() == 1) {
+                assertThat(n).isEqualTo(4);
+                break;
+            }
+        }
+        assertThat(host.g().path("line").path(0).path("name").asString("")).isNotEqualTo(first);
     }
 
     @Test

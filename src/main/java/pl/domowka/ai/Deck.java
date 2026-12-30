@@ -17,8 +17,6 @@ import java.util.function.Consumer;
  * Gdy modelu nie ma albo zawiedzie, karta pochodzi z listy zapasowej. Dostęp tylko pod blokadą pokoju.
  */
 public class Deck {
-    private static final int REFILL_BELOW = 6;
-
     private final GameKind kind;
     private final CardGenerator generator;
     private final Room room;
@@ -43,7 +41,7 @@ public class Deck {
         if (!ready.isEmpty()) {
             waiting = null;
             consumer.accept(ready.poll());
-            if (ready.size() < REFILL_BELOW) refill();
+            if (ready.size() < kind.refillBelow) refill();
         } else {
             waiting = consumer;
             refill();
@@ -65,7 +63,7 @@ public class Deck {
         }
         loading = true;
         int started = epoch;
-        List<String> recent = history.subList(Math.max(0, history.size() - 60), history.size());
+        List<String> recent = history.subList(Math.max(0, history.size() - 3 * kind.batch), history.size());
         generator.generate(kind, theme, List.copyOf(recent)).whenComplete((cards, error) -> room.locked(() -> {
             if (started != epoch) return;
             loading = false;
@@ -98,8 +96,8 @@ public class Deck {
     }
 
     private boolean remember(Card c) {
-        if (!used.add(c.a().toLowerCase())) return false;
-        history.add(c.a());
+        if (!used.add(c.key())) return false;
+        history.add(c.summary());
         return true;
     }
 }
