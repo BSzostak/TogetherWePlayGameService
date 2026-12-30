@@ -11,16 +11,20 @@ public enum GameKind {
             Gra „Zgadnij, czym jestem”: jedna osoba opowiada o haśle, nie wymawiając go, a reszta zgaduje. \
             Pole a: hasło, 1–3 słowa w mianowniku (rzecz, zwierzę, postać, zawód, miejsce albo sytuacja), \
             które każdy dorosły Polak zna i da się o nim ciekawie opowiadać. Pole b: krótka kategoria. \
-            Wymieszaj łatwe i trudniejsze."""),
+            Najlepsze są hasła z charakterem, np. „teściowa”, „odkurzacz”, „autobus nocny”, „Adam Małysz”, „grzybobranie”. \
+            Unikaj nazw ulic, muzeów i urzędów. Wymieszaj łatwe i trudniejsze."""),
     IMPOSTOR("impostor", 3, true, ImpostorGame::new, """
             Gra „Impostor”: wszyscy dostają hasło z pola a, a jedna osoba hasło z pola b. Każdy mówi coś o swoim haśle, \
             a grupa szuka osoby z innym hasłem. Oba hasła to rzeczowniki, 1–2 słowa, z tej samej kategorii, \
             na tyle podobne, że wiele zdań pasuje do obu, ale wyraźnie różne (np. sauna i solarium, Shrek i Hulk). \
-            Nie dawaj synonimów ani przeciwieństw."""),
+            Wpisuj samo hasło, bez dopisków typu „serial”. Nie dawaj synonimów ani przeciwieństw."""),
     AUTHOR("author", 3, false, AuthorGame::new, """
             Gra „Kto to napisał?”: wszyscy anonimowo odpowiadają na to samo pytanie, a potem zgadują autorów odpowiedzi. \
             Pole a: krótkie pytanie osobiste albo zdanie do dokończenia, do 90 znaków, na które da się odpowiedzieć \
-            jednym zdaniem i które wywołuje śmieszne, różne u każdego historie. Zwracaj się na „ty”, nie zakładaj płci. \
+            jednym zdaniem i które wywołuje śmieszne, różne u każdego historie. Pytanie musi pasować do każdej osoby \
+            w grupie, także bez kota, dzieci czy prawa jazdy. Nie zdradzaj płci: żadnych form typu „dostałeś”, „zrobiłaś”, \
+            „byłeś”. Pisz w czasie teraźniejszym albo bezosobowo, np. „Najgorszy prezent, jaki zdarzyło Ci się dostać?”, \
+            „Jaki talent bez żadnego zastosowania posiadasz?”, „Czego nie potrafisz, choć wszyscy myślą, że to umiesz?”. \
             Pole b zostaw puste."""),
     FIVE("five", 3, false, FiveGame::new, """
             Gra „5 sekund”: gracz ma 5 sekund, żeby wymienić 3 rzeczy z kategorii. \

@@ -62,7 +62,7 @@ public class CardGenerator {
     CompletableFuture<List<Card>> generate(GameKind kind, String theme, List<String> avoid) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", model);
-        body.put("temperature", 1.0);
+        body.put("temperature", 0.8);
         body.put("max_tokens", 3000);
         if (!reasoningEffort.isEmpty()) body.put("reasoning_effort", reasoningEffort);
         body.put("response_format", Map.of("type", "json_object"));
@@ -110,6 +110,7 @@ public class CardGenerator {
             Piszesz poprawną, naturalną polszczyzną, z polskimi znakami. Jesteś zabawny i konkretny, \
             korzystasz z polskich realiów, popkultury i codzienności. Bez wulgaryzmów, polityki, religii, \
             chorób i treści, które mogłyby kogoś z obecnych upokorzyć. \
+            Zanim odpowiesz, sprawdź odmianę i składnię każdej karty, a dziwne lub niezręczne zastąp innymi. \
             Odpowiadasz wyłącznie obiektem JSON: {"karty":[{"a":"...","b":"..."}]}.""";
 
     private static final List<String> FLAVOURS = List.of("jedzenie i picie", "zwierzęta", "filmy i seriale",
