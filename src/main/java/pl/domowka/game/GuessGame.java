@@ -57,6 +57,13 @@ class GuessGame extends Game {
                     finish(a.name);
                 });
             }
+            // Odpowiedź padła na głos przy stole.
+            case "awardPlayer" -> {
+                Player winner = room.find(data.path("id").asString(""));
+                if (!tells || card == null || winner == null || winner == teller) return;
+                winner.score++;
+                finish(winner.name);
+            }
             case "swap" -> {
                 if (tells && card != null) newWord();
             }

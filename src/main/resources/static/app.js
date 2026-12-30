@@ -61,6 +61,10 @@ function Confirm({ children, question, onYes, cls = '' }) {
   return html`<button class=${cls} onClick=${() => { if (ask) { setAsk(false); onYes(); } else setAsk(true); }}>${ask ? question : children}</button>`;
 }
 
+/** Dla osoby z hasłem: kto odgadł na głos. Dwa dotknięcia, bo punktu nie da się cofnąć. */
+const WhoGuessed = ({ s, turn, act }) => html`<section class="stack"><h3>Kto odgadł na głos?</h3>
+  <div class="picks">${s.players.filter(p => p.id !== s.me).map(p => html`<${Confirm} key=${turn + p.id} cls="who" question=${`Punkt: ${p.name}?`} onYes=${() => act('awardPlayer', { id: p.id })}>${p.name}<//>`)}</div></section>`;
+
 // --- start ---
 function Home({ online, error }) {
   const fromLink = (new URLSearchParams(location.search).get('pokoj') || '').toUpperCase().slice(0, 4);
@@ -136,16 +140,17 @@ function Guess({ s, g, act, who }) {
   const last = g.last && html`<p class="banner">${g.last.winner ? html`<b>${g.last.winner}</b> zdobywa punkt. ` : 'Nikt nie zgadł. '}Hasło: <b>${g.last.word}</b> (opowiada ${g.last.teller})</p>`;
   if (!tells) return html`${last}
     <h1>Czym jest ${who(g.teller)}?</h1>
-    ${g.loading ? html`<${Waiting}>AI wymyśla hasło…<//>` : html`<p>Słuchaj i wysyłaj odpowiedzi, kiedy chcesz i ile chcesz. Widzi je tylko ${who(g.teller)}.</p>
+    ${g.loading ? html`<${Waiting}>AI wymyśla hasło…<//>` : html`<p>Zgaduj na głos albo wpisuj odpowiedzi, ile chcesz. Wpisane widzi tylko ${who(g.teller)}.</p>
       <${SendBox} key=${g.turn} id="answer" label="Twoja odpowiedź" button="Wyślij" max="80" onSend=${text => act('answer', { text })}/>
       ${g.answers.length > 0 && html`<ul class="sent" aria-label="Wysłane odpowiedzi">${g.answers.slice().reverse().map(a => html`<li key=${a.id}>${a.text}</li>`)}</ul>`}`}`;
   return html`${last}
     <h2>Opowiadasz Ty</h2>
     ${g.loading ? html`<div class="card"><${Waiting}>AI wymyśla hasło…<//></div>` : html`
       <div class="word"><span>${g.category}</span><strong>${g.word}</strong></div>
-      <p>Opowiadaj tak, żeby zgadli, ale nie mów hasła. Przyznaj punkt odpowiedzi, która jest wystarczająco blisko.</p>
+      <p>Opowiadaj tak, żeby zgadli, ale nie mów hasła. Gdy ktoś odgadnie, dotknij jego imienia.</p>
+      <${WhoGuessed} s=${s} turn=${g.turn} act=${act}/>
       <div class="row"><button disabled=${g.answers.length > 0} onClick=${() => act('swap')}>Inne hasło</button><${Confirm} key=${g.turn} question="Na pewno?" onYes=${() => act('skip')}>Nikt nie zgadł<//></div>
-      <section aria-live="polite"><h3 style="margin-bottom:10px">Odpowiedzi</h3>
+      <section aria-live="polite"><h3 style="margin-bottom:10px">Odpowiedzi z telefonów</h3>
       ${g.answers.length ? html`<ul class="answers">${g.answers.slice().reverse().map(a => html`<li key=${a.id} class=${a.close ? 'close' : ''}><div><b>${a.text}</b>${a.name}</div><button onClick=${() => act('award', { id: a.id })}>Punkt</button></li>`)}</ul>` : html`<p>Jeszcze nic nie przyszło.</p>`}</section>`}`;
 }
 
@@ -267,8 +272,9 @@ function Draw({ s, g, act, host, who }) {
   if (g.phase === 'draw') return html`
     <div class="row"><div>${draws ? html`<p class="small">Rysujesz</p><h2>${g.word}</h2>` : html`<p class="small">Rysuje ${who(g.drawer)}. Kategoria: ${g.category}</p><h2>Co to jest?</h2>`}</div><div class="fit"><${Countdown} key=${g.turn} ms=${g.msLeft}/></div></div>
     <${Pad} key=${g.turn} turn=${g.turn} rev=${g.rev} draws=${draws} act=${act}/>
-    ${!draws && html`<${SendBox} key=${g.turn} id="answer" label="Twoja odpowiedź" button="Wyślij" max="60" onSend=${text => act('answer', { text })}/>`}
-    ${draws ? html`<p>Bez liter i cyfr. Dobrą odpowiedź gra rozpozna sama, a bliską możesz zaliczyć.</p>
+    ${!draws && html`<${SendBox} key=${g.turn} id="answer" label="Zgaduj na głos albo wpisz odpowiedź" button="Wyślij" max="60" onSend=${text => act('answer', { text })}/>`}
+    ${draws ? html`<${WhoGuessed} s=${s} turn=${g.turn} act=${act}/>
+      <p>Rysuj bez liter i cyfr. Dobrą odpowiedź wpisaną na telefonie gra rozpozna sama.</p>
       ${answers.length > 0 && html`<ul class="answers">${answers.map(a => html`<li key=${a.id}><div><b>${a.text}</b>${a.name}</div><button onClick=${() => act('award', { id: a.id })}>Punkt</button></li>`)}</ul>`}`
       : answers.length > 0 && html`<ul class="sent" aria-label="Błędne odpowiedzi">${answers.map(a => html`<li key=${a.id}>${a.name}: ${a.text}</li>`)}</ul>`}
     ${(draws || host) && html`<${Confirm} key=${'s' + g.turn} question="Na pewno?" onYes=${() => act('skip')}>${draws ? 'Poddaję się' : 'Pomiń kolejkę'}<//>`}`;

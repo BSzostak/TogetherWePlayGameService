@@ -24,11 +24,11 @@ Pokój czeka na graczy 4 godziny od ostatniej aktywności, także gdy wszyscy za
 
 ## Zasady
 
-- **Zgadnij, czym jestem** (od 2 osób): jedna osoba opowiada o haśle, reszta wysyła odpowiedzi, które widzi tylko ona. Przyznaje punkt i kolej przechodzi dalej.
+- **Zgadnij, czym jestem** (od 2 osób): jedna osoba opowiada o haśle, reszta wysyła odpowiedzi, które widzi tylko ona. Można też zgadywać na głos: osoba z hasłem dotyka wtedy imienia tego, kto odgadł. Dostaje on punkt i kolej przechodzi dalej.
 - **Impostor** (od 3): jedna osoba ma inne hasło. Głosowanie co rundę, aż do złapania. Punkt za trafny głos w ostatniej rundzie, a impostor dostaje punkt za każdą przetrwaną. Następnego impostora losujemy, częściej spośród osób, które były nim najrzadziej. Jawna kolejka by go zdradzała.
 - **Kto to napisał?** (od 3): wszyscy anonimowo odpowiadają na pytanie, potem zgadują autora każdej odpowiedzi. Punkt za trafienie, 2 punkty dla autora, którego nikt nie odgadł.
 - **5 sekund** (od 3): jedna osoba czyta kategorię i włącza czas, druga wymienia 3 rzeczy, reszta głosuje. Remis zalicza.
-- **Kalambury rysunkowe** (od 2): jedna osoba rysuje przez półtorej minuty, reszta wpisuje odpowiedzi. Kto pierwszy odgadnie, dostaje punkt, a drugi dostaje rysujący.
+- **Kalambury rysunkowe** (od 2): jedna osoba rysuje przez półtorej minuty, reszta wpisuje odpowiedzi albo zgaduje na głos, a rysujący zaznacza, kto odgadł. Kto pierwszy odgadnie, dostaje punkt, a drugi dostaje rysujący.
 - **Mniej więcej** (od 2): obiekty tworzą rząd od najmniejszego do największego. Każdy wstawia nowy obiekt w wybrane miejsce, punkt za dobre.
 
 ## AI

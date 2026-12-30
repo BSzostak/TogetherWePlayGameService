@@ -189,11 +189,23 @@ class PartyTest {
         int next = (all.indexOf(teller) + 1) % 3;
         assertThat(teller.g().path("teller").asString("")).isEqualTo(all.get(next).id());
 
+        // Odpowiedź na głos: zaznacza ją tylko osoba z hasłem i nie może wskazać siebie.
+        Phone second = all.get(next);
+        int before = teller.score(), secondTurn = second.g().path("turn").asInt();
+        teller.act("awardPlayer", "id", teller.id());
+        second.act("awardPlayer", "id", second.id());
+        second.act("awardPlayer", "id", teller.id());
+        settle(all, g -> g.path("turn").asInt() > secondTurn);
+        assertThat(teller.score()).isEqualTo(before + 1);
+        assertThat(second.g().path("last").path("winner").asString("")).isNotEmpty();
+        next = (next + 1) % 3;
+        Phone leaver = all.get(next), after = all.get((next + 1) % 3);
+
         // Opowiadający wychodzi: kolej przechodzi dalej.
-        all.get(next).act("leave");
-        all.get(next).await(p -> p.gone != null);
-        List<Phone> left = all.stream().filter(p -> p != all.get(next)).toList();
-        settle(left, g -> g.path("teller").asString("").equals(all.get((next + 1) % 3).id()));
+        leaver.act("leave");
+        leaver.await(p -> p.gone != null);
+        List<Phone> left = all.stream().filter(p -> p != leaver).toList();
+        settle(left, g -> g.path("teller").asString("").equals(after.id()));
     }
 
     @Test
@@ -300,6 +312,17 @@ class PartyTest {
         assertThat(rest.get(1).score()).isEqualTo(1);
         assertThat(drawer.score()).isEqualTo(1);
         assertThat(rest.get(0).score()).isZero();
+
+        // Druga tura: odpowiedź na głos.
+        Phone next = by(all, all.get(0).g().path("drawer").asString(""));
+        Phone loud = all.stream().filter(p -> p != next).findFirst().orElseThrow();
+        next.act("go");
+        settle(all, g -> g.path("phase").asString("").equals("draw"));
+        int loudBefore = loud.score(), nextBefore = next.score();
+        next.act("awardPlayer", "id", loud.id());
+        settle(all, g -> g.path("phase").asString("").equals("ready"));
+        assertThat(loud.score()).isEqualTo(loudBefore + 1);
+        assertThat(next.score()).isEqualTo(nextBefore + 1);
     }
 
     @Test

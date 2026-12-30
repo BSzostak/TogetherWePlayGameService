@@ -71,6 +71,7 @@ label{display:grid;gap:6px;font-weight:700}
 .picks button{overflow-wrap:anywhere;background:var(--soft);display:flex;justify-content:space-between;align-items:center;gap:6px;text-align:left;border:3px solid transparent}
 .picks button[aria-pressed=true]{background:#fff;color:var(--ink);border-color:var(--ink)}
 .picks i{font-style:normal;font-size:13px;font-weight:500}
+.picks .who{background:#fff;color:var(--ink);font-size:19px}
 .quote{font:800 clamp(30px,9vw,42px)/1.05 BC,sans-serif;overflow-wrap:anywhere}
 .clock{font:800 min(62vw,300px)/.85 BC,sans-serif;text-align:center;font-variant-numeric:tabular-nums}
 .bar{height:16px;border-radius:9px;background:var(--soft);overflow:hidden}.bar i{display:block;height:100%;background:var(--ink)}

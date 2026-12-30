@@ -95,6 +95,11 @@ class DrawGame extends Game {
                 int id = data.path("id").asInt(-1);
                 answers.stream().filter(a -> a.id == id).findFirst().map(a -> room.find(a.playerId)).ifPresent(this::finish);
             }
+            // Odpowiedź padła na głos przy stole.
+            case "awardPlayer" -> {
+                Player winner = room.find(data.path("id").asString(""));
+                if (draws && phase == Phase.DRAW && winner != null && winner != drawer) finish(winner);
+            }
             case "skip" -> {
                 if (!draws) requireHost(p);
                 finish(null);
