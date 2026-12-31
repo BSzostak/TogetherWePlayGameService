@@ -41,6 +41,13 @@ public class Room {
     private int noticeId;
     long lastActive = System.currentTimeMillis();
 
+    private final long life = System.currentTimeMillis();
+    private RoomSave saved;
+    /** Zapis, z którego pokój wrócił po wygaśnięciu serwera; null w zwykłym pokoju. */
+    private RoomSave restoredFrom;
+    /** Zaszyfrowany ostatni zapis, dokładnie taki, jaki mają telefony. */
+    String sealedSave;
+
     Room(String code, CardGenerator generator, ScheduledExecutorService scheduler, Consumer<Room> broadcaster,
          BiConsumer<Player, Map<String, ?>> sender) {
         this.code = code;
@@ -95,6 +102,61 @@ public class Room {
         return h == null || !h.online() && System.currentTimeMillis() - h.lastSeen >= HOST_ABSENCE_MS;
     }
 
+    // --- zapis na telefonach i powrót po wygaśnięciu serwera ---
+
+    /** Nowy zapis, jeśli od poprzedniego coś się zmieniło, inaczej null. */
+    RoomSave changedSave() {
+        if (players.isEmpty()) return null;
+        RoomSave now = new RoomSave(code, life, saved == null ? 1 : saved.version() + 1, System.currentTimeMillis(), hostId, theme,
+                impostorKnows, players.stream().map(p -> new RoomSave.Seat(p.id, p.token, p.name, p.score)).toList());
+        if (now.sameContent(saved)) return null;
+        return saved = now;
+    }
+
+    void restore(RoomSave s) {
+        for (RoomSave.Seat seat : s.players()) players.add(player(seat));
+        hostId = s.host();
+        theme = s.theme();
+        impostorKnows = s.impostorKnows();
+        restoredFrom = s;
+        notify("Serwer zasnął i już wrócił. Gracze i punkty są na miejscu, wybierzcie grę.");
+    }
+
+    /**
+     * Pierwszy wraca czasem telefon, który przespał ostatnie rundy. Gdy po nim przyjdzie nowszy zapis,
+     * dokładamy samą różnicę, żeby nie zgubić punktów zdobytych już po powrocie.
+     */
+    void catchUp(RoomSave s) {
+        RoomSave base = restoredFrom;
+        if (base == null || s.life() == life || !s.newerThan(base)) return;
+        restoredFrom = s;
+        for (RoomSave.Seat seat : s.players()) {
+            RoomSave.Seat before = base.find(seat.id());
+            Player p = find(seat.id());
+            if (p != null) p.score = Math.max(0, p.score + seat.score() - (before == null ? 0 : before.score()));
+            else if (before == null && players.size() < MAX_PLAYERS) players.add(player(seat));
+        }
+        for (RoomSave.Seat old : base.players()) {
+            Player p = find(old.id());
+            if (p != null && !p.online() && s.find(old.id()) == null) remove(p);
+        }
+        if (base.host().equals(hostId) && find(s.host()) != null) hostId = s.host();
+        if (base.theme().equals(theme)) changeTheme(s.theme());
+        if (base.impostorKnows() == impostorKnows) impostorKnows = s.impostorKnows();
+    }
+
+    private static Player player(RoomSave.Seat s) {
+        Player p = new Player(s.id(), s.token(), s.name());
+        p.score = s.score();
+        return p;
+    }
+
+    private void changeTheme(String t) {
+        if (t.equals(theme)) return;
+        theme = t;
+        decks.values().forEach(d -> d.changeTheme(t));
+    }
+
     // --- akcje ---
 
     /** Zwraca gracza usuniętego z pokoju albo null. */
@@ -136,13 +198,7 @@ public class Room {
             case "resetScores" -> players.forEach(o -> o.score = 0);
             case "options" -> {
                 if (data.has("impostorKnows")) impostorKnows = data.path("impostorKnows").asBoolean(true);
-                if (data.has("theme")) {
-                    String t = clean(data.path("theme").asString(""), 200);
-                    if (!t.equals(theme)) {
-                        theme = t;
-                        decks.values().forEach(d -> d.changeTheme(t));
-                    }
-                }
+                if (data.has("theme")) changeTheme(clean(data.path("theme").asString(""), 200));
             }
             case "kick" -> {
                 Player target = find(data.path("id").asString(""));

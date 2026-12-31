@@ -20,7 +20,7 @@ Telefony nie mogą się połączyć? Najczęściej winna jest zapora, sieć Wi-F
 2. Otwórz https://render.com/deploy?repo=https://github.com/BSzostak/TogetherWePlayGameService i zaloguj się.
 3. W polu `AI_KEY` wklej klucz Groq (sam klucz wpisuj tylko tam, nigdy do repozytorium) i zatwierdź. Po zbudowaniu dostaniesz adres `https://….onrender.com`.
 
-Pokój czeka na graczy 4 godziny od ostatniej aktywności, także gdy wszyscy zamkną stronę: program sam pilnuje, żeby darmowy serwer w tym czasie nie zasnął (`keepAwake` w `RoomSocketHandler`). Bez otwartych pokojów serwer zasypia po 15 minutach i budzi się przy wejściu na stronę, co trwa około minuty. Render może też czasem sam zrestartować darmowy serwer. Nową wersję z GitHuba wdraża przycisk Manual Deploy, Deploy latest commit. Uruchamia program od nowa, więc nie rób tego w trakcie gry.
+Pokój czeka na graczy 4 godziny od ostatniej aktywności, także gdy wszyscy zamkną stronę: program sam pilnuje, żeby darmowy serwer w tym czasie nie zasnął (`keepAwake` w `RoomSocketHandler`). Bez otwartych pokojów serwer zasypia po 15 minutach i budzi się przy wejściu na stronę, co trwa około minuty. Render może też czasem sam zrestartować darmowy serwer. Gracze i punkty wtedy wracają: każdy telefon trzyma zaszyfrowany zapis pokoju (do 12 godzin) i oddaje go serwerowi przy ponownym połączeniu. Przepada tylko trwająca runda. Klucz szyfrujący powstaje z `AI_KEY` albo z `SAVE_SECRET`. Nową wersję z GitHuba wdraża przycisk Manual Deploy, Deploy latest commit. Uruchamia program od nowa i przerywa trwającą rundę.
 
 ## Zasady
 
@@ -38,7 +38,7 @@ Program prosi o porcję kart naraz i dorabia kolejne w tle. Gdy model nie odpowi
 
 ## Dla programisty
 
-Java 17, Spring Boot, WebSocket. Stan jest w pamięci, restart kasuje pokoje. Frontend to Preact bez kroku budowania.
+Java 17, Spring Boot, WebSocket. Stan jest w pamięci, a po restarcie pokoje wracają z zapisów na telefonach (`RoomSave`). Frontend to Preact bez kroku budowania.
 
     mvn package                      # testy i target/domowka.jar
     java -jar target/domowka.jar

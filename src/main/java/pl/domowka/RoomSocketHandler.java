@@ -38,6 +38,9 @@ class RoomSocketHandler extends TextWebSocketHandler {
     /** Tyle pokój czeka na graczy, gdy nikt nie jest połączony. */
     private static final long ROOM_TTL_MS = TimeUnit.HOURS.toMillis(4);
 
+    /** Tak stary zapis z telefonu już nie odtworzy pokoju. */
+    private static final long SAVE_TTL_MS = TimeUnit.HOURS.toMillis(12);
+
     private record Seat(Room room, Player player) {}
 
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();
@@ -47,10 +50,12 @@ class RoomSocketHandler extends TextWebSocketHandler {
     private final SecureRandom random = new SecureRandom();
     private final JsonMapper json;
     private final CardGenerator generator;
+    private final SaveSeal seal;
 
-    RoomSocketHandler(JsonMapper json, CardGenerator generator, @Value("${app.keep-alive-url}") String keepAliveUrl) {
+    RoomSocketHandler(JsonMapper json, CardGenerator generator, SaveSeal seal, @Value("${app.keep-alive-url}") String keepAliveUrl) {
         this.json = json;
         this.generator = generator;
+        this.seal = seal;
         scheduler.scheduleWithFixedDelay(this::sweep, 5, 5, TimeUnit.SECONDS);
         if (!keepAliveUrl.isBlank())
             scheduler.scheduleWithFixedDelay(() -> keepAwake(keepAliveUrl), 8, 8, TimeUnit.MINUTES);
@@ -107,11 +112,42 @@ class RoomSocketHandler extends TextWebSocketHandler {
             for (int i = 0; i < 4; i++) sb.append(ALPHABET.charAt(random.nextInt(ALPHABET.length())));
             code = sb.toString();
         } while (rooms.containsKey(code));
-        Room r = new Room(code, generator, scheduler, this::broadcast, (p, m) -> {
-            if (p.session != null) send(p.session, m);
-        });
+        Room r = room(code);
         rooms.put(code, r);
         return r;
+    }
+
+    private Room room(String code) {
+        return new Room(code, generator, scheduler, this::broadcast, (p, m) -> {
+            if (p.session != null) send(p.session, m);
+        });
+    }
+
+    /** Pokój z zapisu na telefonie, gdy serwer go nie pamięta, bo zasnął albo wystartował od nowa. */
+    private synchronized Room restored(RoomSave save) {
+        Room known = rooms.get(save.code());
+        if (known != null) return known;
+        if (rooms.size() >= MAX_ROOMS) throw new UserError("Serwer ma już komplet pokojów. Spróbuj później.");
+        Room r = room(save.code());
+        r.restore(save);
+        rooms.put(save.code(), r);
+        log.info("Pokój wrócił z zapisu na telefonie, graczy: {}", save.players().size());
+        return r;
+    }
+
+    /** Zapis pasujący do tego miejsca w pokoju albo null. */
+    private RoomSave save(JsonNode m, String code, String token) {
+        String text = m.path("save").asString("");
+        RoomSave s = text.isEmpty() ? null : seal.open(text);
+        return s != null && s.code().equals(code) && System.currentTimeMillis() - s.at() < SAVE_TTL_MS
+                && s.players().stream().anyMatch(p -> p.token().equals(token)) ? s : null;
+    }
+
+    /** Test: serwer traci pamięć, jak po restarcie. */
+    void forgetEverything() {
+        seats.values().forEach(s -> close(s.player.session));
+        seats.clear();
+        rooms.clear();
     }
 
     private Room room(JsonNode m) {
@@ -135,10 +171,13 @@ class RoomSocketHandler extends TextWebSocketHandler {
     }
 
     private void resume(WebSocketSession session, JsonNode m) {
-        String token = m.path("token").asString("");
-        Room room = rooms.get(m.path("code").asString(""));
+        String token = m.path("token").asString(""), code = m.path("code").asString("");
+        RoomSave save = save(m, code, token);
+        Room room = rooms.get(code);
+        if (room == null && save != null) room = restored(save);
         if (room != null) {
             synchronized (room) {
+                if (save != null) room.catchUp(save);
                 for (Player p : room.players) {
                     if (p.token.equals(token)) {
                         sit(session, room, p);
@@ -162,6 +201,7 @@ class RoomSocketHandler extends TextWebSocketHandler {
         room.lastActive = p.lastSeen;
         seats.put(session.getId(), new Seat(room, p));
         send(p.session, Map.of("t", "joined", "code", room.code, "token", p.token));
+        if (room.sealedSave != null) send(p.session, Map.of("t", "save", "save", room.sealedSave));
         broadcast(room);
     }
 
@@ -229,6 +269,11 @@ class RoomSocketHandler extends TextWebSocketHandler {
     }
 
     private void broadcast(Room room) {
+        RoomSave changed = room.changedSave();
+        if (changed != null) {
+            room.sealedSave = seal.seal(changed);
+            for (Player p : room.players) if (p.session != null) send(p.session, Map.of("t", "save", "save", room.sealedSave));
+        }
         for (Player p : room.players) if (p.session != null) send(p.session, room.view(p));
     }
 

@@ -1,11 +1,17 @@
 // Połączenie z serwerem: samo wraca po zablokowaniu telefonu lub zerwaniu sieci.
-const KEY = 'domowka-miejsce';
+const KEY = 'domowka-miejsce', SAVE = 'domowka-zapis';
 let ws, handlers, retry = 0, timer, lastPong = 0, stopped = false;
 
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; } };
 export const seat = {
   get: read,
-  set: s => { try { s ? localStorage.setItem(KEY, JSON.stringify(s)) : localStorage.removeItem(KEY); } catch { /* tryb prywatny */ } },
+  set: s => { try { s ? localStorage.setItem(KEY, JSON.stringify(s)) : (localStorage.removeItem(KEY), localStorage.removeItem(SAVE)); } catch { /* tryb prywatny */ } },
+};
+
+// Zaszyfrowany stan pokoju. Gdy serwer zaśnie i wszystko zapomni, oddajemy mu go przy powrocie.
+const save = {
+  get: () => { try { return localStorage.getItem(SAVE) || undefined; } catch { return undefined; } },
+  set: s => { try { localStorage.setItem(SAVE, s); } catch { /* tryb prywatny */ } },
 };
 
 export function send(msg) {
@@ -51,13 +57,14 @@ function open() {
     clearTimeout(giveUp);
     retry = 0; lastPong = Date.now();
     const s = seat.get();
-    if (s) send({ t: 'resume', ...s });
+    if (s) send({ t: 'resume', ...s, save: save.get() });
     handlers.status(true);
   };
   ws.onmessage = e => {
     lastPong = Date.now();
     const m = JSON.parse(e.data);
     if (m.t === 'pong') return;
+    if (m.t === 'save') return save.set(m.save);
     if (m.t === 'joined') seat.set({ code: m.code, token: m.token });
     if (m.t === 'gone') seat.set(null);
     if (m.t === 'replaced') stopped = true;

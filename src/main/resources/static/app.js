@@ -433,6 +433,9 @@ function App() {
     if (wanted && seat.get() && seat.get().code !== wanted) seat.set(null);
     return !!seat.get();
   });
+  // Uśpiony darmowy serwer budzi się około minuty.
+  const [waking, setWaking] = useState(false);
+  useEffect(() => { setWaking(false); if (online) return; const t = setTimeout(() => setWaking(true), 7000); return () => clearTimeout(t); }, [online]);
   const notice = useRef(null);
 
   useEffect(() => connect({
@@ -467,7 +470,7 @@ function App() {
   }, [game]);
 
   if (replaced) return html`<main><h1>Grasz w innej karcie</h1><p>Ten pokój jest otwarty w innej karcie przeglądarki.</p><button class="main" onClick=${() => location.reload()}>Graj tutaj</button></main>`;
-  if (restoring) return html`<main><${Waiting}>Wracam do pokoju…<//></main>`;
+  if (restoring) return html`<main><${Waiting}>${waking ? 'Budzę serwer, to trwa około minuty. Punkty są zapisane.' : 'Wracam do pokoju…'}<//></main>`;
   if (!s) return html`<${Home} online=${online} error=${error}/>`;
 
   const act = (a, data = {}) => {
@@ -479,7 +482,7 @@ function App() {
   const who = id => s.players.find(p => p.id === id)?.name ?? '?';
   const View = VIEWS[game];
   return html`
-    ${!online && html`<div class="offline" role="status">Łączę ponownie…</div>`}
+    ${!online && html`<div class="offline" role="status">${waking ? 'Budzę serwer, to trwa około minuty. Punkty są zapisane.' : 'Łączę ponownie…'}</div>`}
     <main>
       <header class="top"><b>${game ? GAMES[game].name : 'Domówka'}</b><button aria-expanded=${panel} onClick=${() => setPanel(!panel)}>${panel ? 'Wróć' : 'Menu'}</button></header>
       ${game && !panel && html`<${ScoreStrip} s=${s} open=${() => setPanel(true)}/>`}

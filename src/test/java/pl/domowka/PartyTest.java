@@ -33,6 +33,9 @@ class PartyTest {
     static final List<String> PROMPTS = new CopyOnWriteArrayList<>();
     static final AtomicInteger SERIAL = new AtomicInteger();
 
+    @org.springframework.beans.factory.annotation.Autowired
+    RoomSocketHandler handler;
+
     @LocalServerPort
     int port;
 
@@ -70,7 +73,7 @@ class PartyTest {
     class Phone implements WebSocket.Listener {
         final WebSocket ws;
         final StringBuilder buffer = new StringBuilder();
-        JsonNode state, seat, error, gone;
+        JsonNode state, seat, error, gone, save;
         final List<JsonNode> drawn = new ArrayList<>();
 
         Phone() {
@@ -87,6 +90,7 @@ class PartyTest {
                     switch (m.path("t").asString("")) {
                         case "state" -> state = m;
                         case "joined" -> seat = m;
+                        case "save" -> save = m;
                         case "error" -> error = m;
                         case "gone" -> gone = m;
                         case "draw" -> drawn.add(m);
@@ -379,6 +383,83 @@ class PartyTest {
             }
         }
         assertThat(host.g().path("line").path(0).path("name").asString("")).isNotEqualTo(first);
+    }
+
+    Phone comeBack(Phone old, JsonNode save) {
+        Phone p = new Phone();
+        p.send(Map.of("t", "resume", "code", old.seat.path("code").asString(""), "token", old.seat.path("token").asString(""),
+                "save", save.path("save").asString("")));
+        return p;
+    }
+
+    void pointFor(List<Phone> all, int winner) {
+        Phone teller = by(all, all.get(0).g().path("teller").asString("")), w = all.get(winner);
+        int turn = teller.g().path("turn").asInt(), before = w.score();
+        teller.act("awardPlayer", "id", w.id());
+        settle(all, g -> g.path("turn").asInt() > turn);
+        assertThat(w.score()).isEqualTo(before + 1);
+    }
+
+    int score(Phone seenBy, Phone who) {
+        for (JsonNode p : seenBy.state.path("players")) if (p.path("id").asString("").equals(who.id())) return p.path("score").asInt();
+        return -1;
+    }
+
+    @Test
+    void roomComesBackAfterServerForgets() {
+        List<Phone> all = party(3);
+        all.get(0).act("start", "game", "guess");
+        settle(all, g -> true);
+        int t = all.indexOf(by(all, all.get(0).g().path("teller").asString("")));
+        int a = (t + 1) % 3, b = (t + 2) % 3;
+        pointFor(all, a);
+        all.forEach(p -> p.await(x -> x.save != null));
+        // Ten telefon się blokuje i nie widzi następnego punktu ani nowego gracza.
+        JsonNode stale = all.get(a).save;
+        pointFor(all, b);
+        Phone late = new Phone();
+        late.send(Map.of("t", "join", "code", all.get(0).seat.path("code").asString(""), "name", "Nowy"));
+        late.await(x -> x.state != null && x.save != null);
+        all.forEach(p -> p.await(x -> x.state.path("players").size() == 4));
+        assertThat(late.save.toString()).doesNotContain(late.seat.path("token").asString("")).doesNotContain("Nowy");
+        JsonNode fresh = late.save;
+
+        handler.forgetEverything();
+        Phone a2 = comeBack(all.get(a), stale);
+        a2.await(x -> x.state != null);
+        assertThat(a2.state.path("players").size()).isEqualTo(3);
+        assertThat(a2.state.has("game")).isFalse();
+        assertThat(a2.state.path("notice").asString("")).contains("punkty");
+        assertThat(score(a2, all.get(a))).isEqualTo(1);
+        assertThat(score(a2, all.get(b))).isZero();
+        // Nowszy zapis uzupełnia brakujący punkt i gracza, a powtórzony niczego nie dolicza.
+        Phone late2 = comeBack(late, fresh);
+        late2.await(x -> x.state != null && x.state.path("players").size() == 4);
+        Phone b2 = comeBack(all.get(b), fresh);
+        b2.await(x -> x.state != null);
+        a2.await(x -> score(x, all.get(b)) == 1 && x.state.path("players").size() == 4);
+        assertThat(score(b2, all.get(a))).isEqualTo(1);
+        assertThat(score(b2, all.get(b))).isEqualTo(1);
+        assertThat(a2.state.path("host").asString("")).isEqualTo(all.get(0).id());
+
+        // Drugie wygaśnięcie z zapisem sprzed pierwszego też nie cofa punktów.
+        b2.await(x -> x.save != null);
+        JsonNode newest = b2.save;
+        handler.forgetEverything();
+        comeBack(all.get(a), stale).await(x -> x.state != null);
+        Phone b3 = comeBack(all.get(b), newest);
+        b3.await(x -> x.state != null && score(x, all.get(b)) == 1 && x.state.path("players").size() == 4);
+
+        // Podrobiony zapis i telefon spoza pokoju nic nie odtworzą.
+        handler.forgetEverything();
+        String text = fresh.path("save").asString("");
+        Phone forged = new Phone();
+        forged.send(Map.of("t", "resume", "code", late.seat.path("code").asString(""), "token", late.seat.path("token").asString(""),
+                "save", text.substring(0, 40) + (text.charAt(40) == 'A' ? 'B' : 'A') + text.substring(41)));
+        forged.await(x -> x.gone != null);
+        Phone stranger = new Phone();
+        stranger.send(Map.of("t", "resume", "code", late.seat.path("code").asString(""), "token", "obcy", "save", text));
+        stranger.await(x -> x.gone != null);
     }
 
     @Test
